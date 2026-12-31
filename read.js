@@ -26,10 +26,12 @@ export function parseDay(lines,today){
     const t=l.t.replace(/\s+/g,''),m=t.match(ROW),d=m?null:date(t);
     if(m){
       const label=t.slice(0,m.index).replace(/[^가-힣A-Za-z0-9]/g,''),n=/[가-힣]{2}/.test(label)?label:name,v=+m[2].replace(/[,.]/g,'');name='';
-      if(v&&n&&!/[-−–]/.test(m[1])&&!/보유|누적|총|합계|잔액|최대|내포인트|이번달|사용|출금|결제|송금|전환|^토스포인트$|^포인트$|^적립내역$/.test(n))seq.push({t:n,v,d:null});
+      if(v&&n&&!/[-−–]/.test(m[1])&&!/보유|누적|총|합계|잔액|최대|내포인트|이번달|사용|출금|결제|송금|전환|^(내|나의|현재|사용가능한?|모은)?(토스)?포인트(내역)?$|^적립내역$|^(전체|적립|혜택)$/.test(n))seq.push({t:n,v,d:null,plus:/[+＋]/.test(m[1])});
     }else if(d)seq.push({date:d});
     else if(/[가-힣]{2}/.test(t))name=t.replace(/[^가-힣A-Za-z0-9]/g,'');
   }
+  // 적립에 + 표시가 붙는 화면이면 + 없는 금액(잔액 등)은 뺀다
+  if(seq.some(x=>x.plus))for(let i=seq.length;i--;)if(seq[i].t&&!seq[i].plus)seq.splice(i,1);
   // 2) 거의 모든 적립 바로 아래에 날짜가 있으면 항목별 날짜, 아니면 묶음 제목으로 본다
   const rows=seq.filter(x=>x.t),first=seq.findIndex(x=>x.t),under=seq.filter((x,i)=>x.t&&seq[i+1]?.date).length;
   const sub=rows.length&&under>=rows.length*.6&&!seq[first-1]?.date;let head=null;

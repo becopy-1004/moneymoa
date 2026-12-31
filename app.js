@@ -13,9 +13,9 @@ function clean(o){
   if(!o||!Array.isArray(o.items)||typeof o.log!=='object')throw Error('형식');
   const items=o.items.filter(i=>/^\w{1,24}$/.test(i?.id)).map(i=>({id:i.id,app:String(i.app||'이름 없음').slice(0,30),name:String(i.name||'').slice(0,30),url:/^(https:|intent:)\/\//.test(i.url)?String(i.url).slice(0,500):'',auto:i.auto==null?null:int(i.auto),off:!!i.off})),has=new Set(items.map(i=>i.id)),log={};
   for(const[k,v]of Object.entries(o.log||{})){const[d,id]=k.split('|');if(RD.test(d)&&has.has(id)&&v)log[k]={v:int(v.v),how:/^[acm]$/.test(v.how)?v.how:'m'}}
-  return{items,log,ok:!!o.ok,del:o.del!==false,seen:(Array.isArray(o.seen)?o.seen:[]).map(String).slice(-200)};
+  return{items,log,ok:!!o.ok,del:o.del!==false,misc:(Array.isArray(o.misc)?o.misc:[]).map(x=>String(x).slice(0,40)).slice(-100),seen:(Array.isArray(o.seen)?o.seen:[]).map(String).slice(-200)};
 }
-let S={items:[],log:{},ok:false,del:true,seen:[]},view='home',day=today(),month=day.slice(0,7),old=null,tt,broken=false,last=today(),dlg=null;
+let S={items:[],log:{},ok:false,del:true,misc:[],seen:[]},view='home',day=today(),month=day.slice(0,7),old=null,tt,broken=false,last=today(),dlg=null;
 const load=()=>{try{const r=localStorage.getItem(KEY);if(r)S=clean(JSON.parse(r))}catch{broken=true}};
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));broken=false}catch{broken=true}};
 function change(fn,msg){load();const b=JSON.stringify(S);fn();save();old=b;draw();if(msg)toast(msg,true)}
@@ -157,7 +157,7 @@ async function fetchDay(){
   if(!self.showDirectoryPicker)return S.ok?openToss():ready();
   const h=await folder();
   if(h){
-    const had=await allowed(h);if(had&&S.ok)return openToss();if(had||await allowed(h,true))return ready();
+    return S.ok?openToss():ready();
   }
   sheet(`<h2>처음 한 번만 폴더를 골라 주세요</h2><p>캡처를 스스로 찾으려면 스크린샷 폴더를 볼 수 있어야 해요. 열리는 창에서 DCIM, Screenshots 순서로 들어가 아래쪽 버튼으로 허용하세요.</p><p style="margin-top:8px"><b>허용 창에 ${esc(location.host)} 이 나와요.</b> 머니모아 앱의 주소예요. 캡처가 GitHub에 저장된다는 뜻이 아니에요.</p><p class="dim" style="margin-top:8px">토스를 연 뒤에 새로 생긴 캡처만 읽고, 폰 밖으로 보내지 않아요.${S.del?' 기록이 끝나면 캡처를 지울지 물어봐요.':''}</p><div class="act"><button type="button" class="main" data-a="setup">폴더 고르기</button><button type="button" data-a="nofolder">폴더 없이 하기</button></div>`,()=>{});
 }
@@ -187,7 +187,7 @@ const lost=(t,p)=>sheet(`<h2>${t}</h2><p>${p}</p><div class="act"><button type="
 async function collect(v,ask){
   since=v.at;dayOf=v.d;const h=await folder();
   if(!h)return lost('캡처했나요?','적립 내역 캡처를 골라 주세요.');
-  if(!await allowed(h,ask))return lost('스크린샷 폴더를 다시 허용해 주세요','새 캡처 찾기를 누르면 허용 창이 나와요.');
+  if(!await allowed(h,ask))return lost('캡처를 읽어도 될까요?','새 캡처 찾기를 누르고 크롬이 물으면 허용을 눌러 주세요. 폰 안에서 읽겠다는 뜻이고, GitHub에 저장하지 않아요.');
   if(reading)return;reading=true;let files=[];
   try{toast('새 캡처를 찾고 있어요');
     // 캡처가 저장되는 데 조금 걸릴 수 있어 몇 번 더 본다
@@ -201,7 +201,7 @@ async function collect(v,ask){
 }
 const ALIAS={'행운복권':/[복보]권/,'버튼 누르기':/버[튼트]/,'만보기':/만보|걷기|걸음/,'함께 토스 켜기':/함께토스|토스켜/};
 // 하루치 줄을 미션별로 더한다. 아는 미션이 아니면 기타 적립으로 모은다
-function tally(rows,d){const L=live().filter(i=>i.app==='토스'),r={};for(const x of rows){if(x.d!==d)continue;const i=L.find(i=>i.name!=='기타 적립'&&(ALIAS[i.name]?ALIAS[i.name].test(x.t):i.name.length>1&&x.t.includes(i.name.replace(/\s/g,'')))),k=i?i.name:'기타 적립';(r[k]??={v:0,t:[]}).v+=x.v;if(!i)r[k].t.push(x.t)}return r}
+function tally(rows,d){const L=live().filter(i=>i.app==='토스'),r={};for(const x of rows){if(x.d!==d)continue;const i=L.find(i=>i.name!=='기타 적립'&&(ALIAS[i.name]?ALIAS[i.name].test(x.t):i.name.length>1&&x.t.includes(i.name.replace(/\s/g,'')))),k=i?i.name:'기타 적립';(r[k]??={v:0,t:[],n:[]}).v+=x.v;if(!i){r[k].t.push(x.t+' '+won(x.v));r[k].n.push(x.t)}}return r}
 const known=(l,d)=>{const r=parseDay(l,d);if(!r.some(x=>x.d))r.forEach(x=>x.d=d);return Object.keys(tally(r,d)).some(k=>k!=='기타 적립')};
 async function takeDay(rs,ks,d,files=[]){
   const all={},same=[];let whole=false,dated=true;
@@ -216,10 +216,12 @@ async function takeDay(rs,ks,d,files=[]){
   $('#toast').hidden=true;const names=Object.keys(all);
   if(!names.length)return lost('오늘 적립을 찾지 못했어요','오늘 날짜의 적립이 보이게 캡처했는지 확인해 주세요.');
   const idOf=n=>S.items.find(i=>i.app==='토스'&&i.name===n&&!i.off)?.id;
-  const write=o=>{change(()=>{for(const[n,v]of Object.entries(o)){if(!idOf(n))join(['토스',go('supertoss','viva.republica.toss'),[n]]);const k=d+'|'+idOf(n),x=S.log[k];S.log[k]={v:whole||!x||x.how==='a'?v:Math.max(v,x.v),how:'c'}}S.ok=true;S.seen=[...S.seen,...ks].slice(-200)},'토스 '+names.length+'개, '+won(Object.values(o).reduce((a,b)=>a+b,0))+' 기록했어요');if(S.del&&files.length){shots=files.map((f,i)=>({n:f.name,k:ks[i],f}));$('#toast').hidden=true;askDelete('토스 '+names.length+'개, '+won(Object.values(o).reduce((a,b)=>a+b,0))+' 기록했어요')}};
-  if(S.ok&&dated&&same.every(Boolean)&&names.some(n=>n!=='기타 적립'))return write(Object.fromEntries(names.map(n=>[n,all[n].v])));
-  sheet(`<h2>${+d.slice(5,7)}월 ${+d.slice(8)}일 적립이 맞나요?</h2><p class="dim">틀린 금액은 고쳐 주세요. ${S.ok?'글자가 또렷하지 않아 확인이 필요해요.':'처음에만 확인하고, 다음부터는 바로 기록해요.'}</p>${names.map((n,i)=>num('d'+i,esc(n)+(all[n].t.length?' ('+esc([...new Set(all[n].t)].join(', ').slice(0,60))+')':''),all[n].v,'required')).join('')}<div class="act"><button class="main">모두 기록</button><button type="button" data-a="shut">취소</button></div>`,
-    F=>{const o=Object.fromEntries(names.map((n,i)=>[n,int(F.get('d'+i))]));shut();write(o)});
+  const write=(o,checked)=>{change(()=>{if(checked&&all['기타 적립']&&!('기타 적립'in o)&&idOf('기타 적립'))delete S.log[d+'|'+idOf('기타 적립')];for(const[n,v]of Object.entries(o)){if(!idOf(n))join(['토스',go('supertoss','viva.republica.toss'),[n]]);const k=d+'|'+idOf(n),x=S.log[k];S.log[k]={v:checked||whole||!x||x.how==='a'?v:Math.max(v,x.v),how:'c'}}S.ok=true;if(all['기타 적립']&&o['기타 적립']===all['기타 적립'].v)S.misc=[...new Set([...S.misc,...all['기타 적립'].n])].slice(-100);S.seen=[...S.seen,...ks].slice(-200)},'토스 '+Object.keys(o).length+'개, '+won(Object.values(o).reduce((a,b)=>a+b,0))+' 기록했어요');if(S.del&&files.length){shots=files.map((f,i)=>({n:f.name,k:ks[i],f}));$('#toast').hidden=true;askDelete('토스 '+Object.keys(o).length+'개, '+won(Object.values(o).reduce((a,b)=>a+b,0))+' 기록했어요')}};
+  // 처음 보는 이름이나 큰 금액이 기타에 있으면 잔액을 잘못 읽었을 수 있어 확인받는다
+  const etc=all['기타 적립'],sure=!etc||etc.v<1000&&etc.n.every(n=>S.misc.includes(n));
+  if(S.ok&&sure&&dated&&same.every(Boolean)&&names.some(n=>n!=='기타 적립'))return write(Object.fromEntries(names.map(n=>[n,all[n].v])));
+  sheet(`<h2>${+d.slice(5,7)}월 ${+d.slice(8)}일 적립이 맞나요?</h2><p class="dim">틀린 금액은 고치고, 적립이 아니면 0으로 바꿔 주세요. ${!S.ok?'다음부터는 확실하면 바로 기록해요.':!sure?'기타 적립에 처음 보는 이름이나 큰 금액이 있어요.':'글자가 또렷하지 않아 확인이 필요해요.'}</p>${names.map((n,i)=>num('d'+i,esc(n)+(all[n].t.length?' ('+esc([...new Set(all[n].t)].join(', ').slice(0,120))+')':''),all[n].v,'required')).join('')}<div class="act"><button class="main">모두 기록</button><button type="button" data-a="shut">취소</button></div>`,
+    F=>{const o=Object.fromEntries(names.map((n,i)=>[n,int(F.get('d'+i))]).filter(([n,v])=>v||n!=='기타 적립'));shut();write(o,true)});
 }
 const keyOf=async x=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',await x.arrayBuffer()))].slice(0,8).map(b=>b.toString(16).padStart(2,'0')).join('');
 async function inbox(){
