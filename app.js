@@ -13,9 +13,9 @@ function clean(o){
   if(!o||!Array.isArray(o.items)||typeof o.log!=='object')throw Error('형식');
   const items=o.items.filter(i=>/^\w{1,24}$/.test(i?.id)).map(i=>({id:i.id,app:String(i.app||'이름 없음').slice(0,30),name:String(i.name||'').slice(0,30),url:/^(https:|intent:)\/\//.test(i.url)?String(i.url).slice(0,500):'',auto:i.auto==null?null:int(i.auto),off:!!i.off})),has=new Set(items.map(i=>i.id)),log={};
   for(const[k,v]of Object.entries(o.log||{})){const[d,id]=k.split('|');if(RD.test(d)&&has.has(id)&&v)log[k]={v:int(v.v),how:/^[acm]$/.test(v.how)?v.how:'m'}}
-  return{items,log,ok:!!o.ok,seen:(Array.isArray(o.seen)?o.seen:[]).map(String).slice(-200)};
+  return{items,log,ok:!!o.ok,del:o.del!==false,seen:(Array.isArray(o.seen)?o.seen:[]).map(String).slice(-200)};
 }
-let S={items:[],log:{},ok:false,seen:[]},view='home',day=today(),month=day.slice(0,7),old=null,tt,broken=false,last=today(),dlg=null;
+let S={items:[],log:{},ok:false,del:true,seen:[]},view='home',day=today(),month=day.slice(0,7),old=null,tt,broken=false,last=today(),dlg=null;
 const load=()=>{try{const r=localStorage.getItem(KEY);if(r)S=clean(JSON.parse(r))}catch{broken=true}};
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));broken=false}catch{broken=true}};
 function change(fn,msg){load();const b=JSON.stringify(S);fn();save();old=b;draw();if(msg)toast(msg,true)}
@@ -51,6 +51,7 @@ function months(){
 const settings=()=>`<header><h1>설정</h1><button data-a="to" data-id="home">닫기</button></header>
   <section><h2>금액이 자동으로 기록되는 방법</h2><p class="dim">매일 같은 금액: 열기로 다녀오면 정해 둔 금액을 기록해요. 실제로 받았는지는 확인하지 못해요.</p><p class="dim" style="margin-top:8px">토스: 오늘 적립 가져오기를 누르고 적립 내역을 한 번만 캡처하면 미션별로 기록해요.</p><p class="dim" style="margin-top:8px">다른 앱: 받은 화면을 캡처하고 공유에서 머니모아를 고르세요.</p><p class="dim" style="margin-top:8px">캡처와 기록은 폰 밖으로 보내지 않아요.</p>${self.showDirectoryPicker?'<button class="soft" style="margin-top:12px" data-a="folder">스크린샷 폴더 다시 고르기</button>':''}</section>
   <section><h2>미션</h2><ul>${live().map(i=>`<li><div>${esc(full(i))}<div class="dim">${i.auto!=null?'자동 '+won(i.auto):'자동 금액 없음'}</div></div><button data-a="item" data-id="${i.id}" aria-label="${esc(full(i))} 수정">수정</button></li>`).join('')}</ul><div class="act"><button class="soft" data-a="addapp">앱 추가</button><button class="soft" data-a="item">미션 추가</button></div></section>
+  ${self.showDirectoryPicker?`<section><div class="sp"><div><h2>기록 후 캡처 삭제 묻기</h2><p class="dim">${S.del?'켜져 있어요. 오늘 적립 가져오기가 끝나면 캡처를 지울지 물어봐요.':'꺼져 있어요. 묻지 않고 캡처를 갤러리에 그대로 둬요.'}</p></div><button class="soft" data-a="del1" aria-pressed="${S.del}">${S.del?'끄기':'켜기'}</button></div></section>`:''}
   <section><h2>백업</h2><p class="dim">기록은 이 폰의 브라우저에만 있어요. 폰을 바꾸거나 인터넷 기록을 지우기 전에 저장하세요.</p><div class="act"><button class="soft" data-a="backup">백업 저장</button><button data-a="restore">불러오기</button></div></section>
   <section><div class="sp"><div><h2>자동 반영</h2><p class="dim">새 버전이 나오면 앱이 스스로 바뀌어요. 기록은 그대로 남아요.${ver?' 지금 버전 '+esc(ver.slice(0,7)):''}</p></div><button class="soft" data-a="check">새 버전 확인</button></div></section>`;
 // 브라우저가 설치를 허락할 때만 보인다
@@ -146,7 +147,7 @@ const HISTORY='intent://toss.im/_m/ZtldjQg#Intent;scheme=https;package=viva.repu
 // 고른 폴더는 이 브라우저의 보관함(IndexedDB)에 기억한다
 const box=(mode,fn)=>new Promise((ok,no)=>{const o=indexedDB.open('moneymoa',1);o.onupgradeneeded=()=>o.result.createObjectStore('h');o.onerror=()=>no(o.error);o.onsuccess=()=>{const t=o.result.transaction('h',mode),r=fn(t.objectStore('h'));t.oncomplete=()=>{o.result.close();ok(r.result)};t.onerror=()=>no(t.error)}});
 const folder=()=>box('readonly',s=>s.get('shots')).catch(()=>null);
-const allowed=async(h,ask)=>{try{return(await h.queryPermission({mode:'read'}))==='granted'||ask&&(await h.requestPermission({mode:'read'}))==='granted'}catch{return false}};
+const allowed=async(h,ask,mode='read')=>{try{return(await h.queryPermission({mode}))==='granted'||ask&&(await h.requestPermission({mode}))==='granted'}catch{return false}};
 async function chooseFolder(){
   let h;try{h=await showDirectoryPicker({id:'shots',mode:'read',startIn:'pictures'})}catch(e){if(e.name!=='AbortError')toast('이 폴더는 열 수 없어요. DCIM 안의 Screenshots를 골라 주세요');return false}
   await box('readwrite',s=>s.put(h,'shots')).catch(()=>{});return true}
@@ -155,8 +156,10 @@ const ready=()=>sheet('<h2>준비됐어요</h2><p>토스 적립 내역이 열리
 async function fetchDay(){
   if(!self.showDirectoryPicker)return S.ok?openToss():ready();
   const h=await folder();
-  if(h){const had=await allowed(h);if(had&&S.ok)return openToss();if(had||await allowed(h,true))return ready()}
-  sheet('<h2>처음 한 번만 폴더를 골라 주세요</h2><p>캡처를 스스로 찾으려면 스크린샷 폴더를 볼 수 있어야 해요. 열리는 창에서 DCIM, Screenshots 순서로 들어가 아래쪽 버튼으로 허용하세요.</p><p class="dim" style="margin-top:8px">토스를 연 뒤에 새로 생긴 캡처만 읽고, 폰 밖으로 보내지 않아요.</p><div class="act"><button type="button" class="main" data-a="setup">폴더 고르기</button><button type="button" data-a="nofolder">폴더 없이 하기</button></div>',()=>{});
+  if(h){
+    const had=await allowed(h);if(had&&S.ok)return openToss();if(had||await allowed(h,true))return ready();
+  }
+  sheet(`<h2>처음 한 번만 폴더를 골라 주세요</h2><p>캡처를 스스로 찾으려면 스크린샷 폴더를 볼 수 있어야 해요. 열리는 창에서 DCIM, Screenshots 순서로 들어가 아래쪽 버튼으로 허용하세요.</p><p style="margin-top:8px"><b>허용 창에 ${esc(location.host)} 이 나와요.</b> 머니모아 앱의 주소예요. 캡처가 GitHub에 저장된다는 뜻이 아니에요.</p><p class="dim" style="margin-top:8px">토스를 연 뒤에 새로 생긴 캡처만 읽고, 폰 밖으로 보내지 않아요.${S.del?' 기록이 끝나면 캡처를 지울지 물어봐요.':''}</p><div class="act"><button type="button" class="main" data-a="setup">폴더 고르기</button><button type="button" data-a="nofolder">폴더 없이 하기</button></div>`,()=>{});
 }
 // 파일 이름의 날짜와 시각으로 먼저 거르고(갤럭시 이름: Screenshot_20270101_071723_앱.jpg), 후보만 연다
 async function newShots(h,since){
@@ -165,6 +168,20 @@ async function newShots(h,since){
   if(!hit.length&&odd.length<=200)for(const f of odd){const t=(await f.getFile()).lastModified;if(t>=since-2000)hit.push([t,f])}
   const out=[];for(const[,f]of hit.sort((a,b)=>b[0]-a[0]).slice(0,5)){const x=await f.getFile();if(x.size)out.push(x)}
   return out}
+// 기록한 캡처를 보여주고, 삭제를 누를 때만 지운다. 폴더를 고칠 권한도 그때 처음 묻는다
+let shots=[],pics=[];
+function askDelete(msg){
+  pics.forEach(URL.revokeObjectURL);pics=shots.map(x=>URL.createObjectURL(x.f));
+  sheet(`<h2>${esc(msg)}</h2><p>${shots.length>1?'이 캡처 '+shots.length+'장을':'이 캡처를'} 폰에서 지울까요?</p><div class="pics">${pics.map((u,i)=>`<img src="${u}" alt="기록한 캡처 ${i+1}">`).join('')}</div><p class="dim">지우면 되살리지 못할 수 있어요. 기록한 금액은 그대로 남아요.</p><div class="act"><button type="button" class="main" data-a="wipe">캡처 삭제</button><button type="button" data-a="shut">남겨두기</button><button type="button" data-a="unrecord">기록 되돌리기</button></div>`,()=>{});
+}
+async function wipe(){
+  const list=shots;shots=[];const h=await folder();
+  if(!h||!await allowed(h,true,'readwrite')){shut();return toast('허용하지 않아서 캡처를 그대로 두었어요')}
+  shut();let n=0;
+  // 이름과 내용이 방금 읽은 그 캡처일 때만 지운다
+  for(const x of list)try{if(await keyOf(await(await h.getFileHandle(x.n)).getFile())===x.k){await h.removeEntry(x.n);n++}}catch{}
+  toast(n===list.length?'캡처를 지웠어요':'캡처를 지우지 못했어요. 갤러리에서 지워 주세요');
+}
 let since=0,dayOf=null;
 const lost=(t,p)=>sheet(`<h2>${t}</h2><p>${p}</p><div class="act"><button type="button" class="main" data-a="again">새 캡처 찾기</button><button type="button" data-a="shot">직접 고르기</button><button type="button" data-a="shut">닫기</button></div>`,()=>{});
 async function collect(v,ask){
@@ -177,13 +194,16 @@ async function collect(v,ask){
     for(let n=0;n<4&&!files.length;n++){if(n)await new Promise(r=>setTimeout(r,1200));files=await newShots(h,since)}
     if(!files.length){$('#toast').hidden=true;return lost('새 캡처를 찾지 못했어요','토스 적립 내역을 캡처했는지 확인해 주세요.')}
     const rs=[],ks=[];for(const f of files){rs.push(await readDay(f));ks.push(await keyOf(f))}
-    await takeDay(rs,ks,v.d);
+    // 토스 미션이 보이는 캡처가 있으면 그것만 쓴다
+    const good=rs.map(r=>[r.A,r.B].some(l=>known(l,v.d))),any=good.some(Boolean),keep=(_,i)=>!any||good[i];
+    await takeDay(rs.filter(keep),ks.filter(keep),v.d,any?files.filter(keep):[]);
   }catch{$('#toast').hidden=true;lost('캡처를 읽지 못했어요','인터넷 연결을 확인하고 다시 해 보세요.')}finally{reading=false}
 }
 const ALIAS={'행운복권':/[복보]권/,'버튼 누르기':/버[튼트]/,'만보기':/만보|걷기|걸음/,'함께 토스 켜기':/함께토스|토스켜/};
 // 하루치 줄을 미션별로 더한다. 아는 미션이 아니면 기타 적립으로 모은다
 function tally(rows,d){const L=live().filter(i=>i.app==='토스'),r={};for(const x of rows){if(x.d!==d)continue;const i=L.find(i=>i.name!=='기타 적립'&&(ALIAS[i.name]?ALIAS[i.name].test(x.t):i.name.length>1&&x.t.includes(i.name.replace(/\s/g,'')))),k=i?i.name:'기타 적립';(r[k]??={v:0,t:[]}).v+=x.v;if(!i)r[k].t.push(x.t)}return r}
-async function takeDay(rs,ks,d){
+const known=(l,d)=>{const r=parseDay(l,d);if(!r.some(x=>x.d))r.forEach(x=>x.d=d);return Object.keys(tally(r,d)).some(k=>k!=='기타 적립')};
+async function takeDay(rs,ks,d,files=[]){
   const all={},same=[];let whole=false,dated=true;
   for(const r of rs){
     let[a,b]=[r.A,r.B].map(l=>parseDay(l,d));
@@ -196,8 +216,8 @@ async function takeDay(rs,ks,d){
   $('#toast').hidden=true;const names=Object.keys(all);
   if(!names.length)return lost('오늘 적립을 찾지 못했어요','오늘 날짜의 적립이 보이게 캡처했는지 확인해 주세요.');
   const idOf=n=>S.items.find(i=>i.app==='토스'&&i.name===n&&!i.off)?.id;
-  const write=o=>change(()=>{for(const[n,v]of Object.entries(o)){if(!idOf(n))join(['토스',go('supertoss','viva.republica.toss'),[n]]);const k=d+'|'+idOf(n),x=S.log[k];S.log[k]={v:whole||!x||x.how==='a'?v:Math.max(v,x.v),how:'c'}}S.ok=true;S.seen=[...S.seen,...ks].slice(-200)},'토스 '+names.length+'개, '+won(Object.values(o).reduce((a,b)=>a+b,0))+' 기록했어요');
-  if(S.ok&&dated&&same.every(Boolean))return write(Object.fromEntries(names.map(n=>[n,all[n].v])));
+  const write=o=>{change(()=>{for(const[n,v]of Object.entries(o)){if(!idOf(n))join(['토스',go('supertoss','viva.republica.toss'),[n]]);const k=d+'|'+idOf(n),x=S.log[k];S.log[k]={v:whole||!x||x.how==='a'?v:Math.max(v,x.v),how:'c'}}S.ok=true;S.seen=[...S.seen,...ks].slice(-200)},'토스 '+names.length+'개, '+won(Object.values(o).reduce((a,b)=>a+b,0))+' 기록했어요');if(S.del&&files.length){shots=files.map((f,i)=>({n:f.name,k:ks[i],f}));$('#toast').hidden=true;askDelete('토스 '+names.length+'개, '+won(Object.values(o).reduce((a,b)=>a+b,0))+' 기록했어요')}};
+  if(S.ok&&dated&&same.every(Boolean)&&names.some(n=>n!=='기타 적립'))return write(Object.fromEntries(names.map(n=>[n,all[n].v])));
   sheet(`<h2>${+d.slice(5,7)}월 ${+d.slice(8)}일 적립이 맞나요?</h2><p class="dim">틀린 금액은 고쳐 주세요. ${S.ok?'글자가 또렷하지 않아 확인이 필요해요.':'처음에만 확인하고, 다음부터는 바로 기록해요.'}</p>${names.map((n,i)=>num('d'+i,esc(n)+(all[n].t.length?' ('+esc([...new Set(all[n].t)].join(', ').slice(0,60))+')':''),all[n].v,'required')).join('')}<div class="act"><button class="main">모두 기록</button><button type="button" data-a="shut">취소</button></div>`,
     F=>{const o=Object.fromEntries(names.map((n,i)=>[n,int(F.get('d'+i))]));shut();write(o)});
 }
@@ -215,7 +235,7 @@ const A={
   to:e=>{view=e.id;if(view==='home')day=today();draw();scrollTo(0,0)},day:e=>{const d=add(day,+e.id);if(d<=today())day=d;draw()},see:e=>{view='home';day=e.id;draw();scrollTo(0,0)},
   mon:e=>{const[y,m]=month.split('-').map(Number);month=ds(new Date(y,m-1+ +e.id,1)).slice(0,7);draw()},
   open:e=>{const i=item(e.id);visit.set({id:i.id,at:Date.now(),d:today(),left:0});if(self!==top)window.open(i.url,'_blank');else location.href=i.url},
-  amt:e=>amount(e.id),item:e=>edit(e.id),addapp:addApp,check:()=>update(true),install:async()=>{const p=prompter;prompter=null;await p?.prompt();draw()},shut,shot:()=>{if(dlg)shut();pickShot(null)},fetch:fetchDay,toss:openToss,nofolder:ready,setup:async()=>{if(await chooseFolder())ready()},folder:async()=>{if(await chooseFolder())toast('폴더를 기억했어요')},again:()=>{shut();collect({at:since,d:dayOf},true)},shotfor:e=>{shut();pickShot(e.id)},
+  amt:e=>amount(e.id),item:e=>edit(e.id),addapp:addApp,check:()=>update(true),install:async()=>{const p=prompter;prompter=null;await p?.prompt();draw()},shut,shot:()=>{if(dlg)shut();pickShot(null)},fetch:fetchDay,toss:openToss,nofolder:ready,setup:async()=>{if(await chooseFolder())ready()},folder:async()=>{if(await chooseFolder())toast('폴더를 기억했어요')},del1:()=>{load();S.del=!S.del;save();draw()},wipe,unrecord:()=>{shots=[];shut();A.undo()},again:()=>{shut();collect({at:since,d:dayOf},true)},shotfor:e=>{shut();pickShot(e.id)},
   del:e=>{shut();change(()=>delete S.log[e.id],'기록을 삭제했어요')},off:e=>{shut();change(()=>item(e.id).off=true,'미션을 삭제했어요. 지난 기록은 남아 있어요')},
   undo:()=>{if(old){S=clean(JSON.parse(old));old=null;save();draw();toast('되돌렸어요')}},
   backup:()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({format:'moneymoa-web',...S})],{type:'application/json'}));a.download='머니모아-백업-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),9000)},

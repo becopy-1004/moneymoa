@@ -1,5 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8">
+<!-- 이 앱의 주소 말고는 어디로도 보내지 못하게 브라우저가 막는다 -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob: 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' data: blob:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; form-action 'self'; base-uri 'self'; object-src 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>머니모아</title>
 <meta name="claude:search" content="앱테크로 모은 금액을 기록하는 모바일 웹앱. 미션을 열고 돌아오면 정해 둔 금액이 자동으로 기록되고, 캡처 화면에서 받은 금액을 읽는다. 초록색 합계 카드, 미션 목록, 월별 막대그래프가 있다. 포인트 가계부, 출석체크 기록.">
@@ -15,6 +17,7 @@ header,.sp{display:flex;align-items:center;justify-content:space-between;gap:8px
 button,input{font:inherit;color:inherit}
 button{cursor:pointer;min-height:48px;border:0;background:none;border-radius:14px;padding:8px 14px;color:var(--main);flex:none}
 .main{background:var(--main);color:var(--on);font-weight:600}.soft{background:var(--soft)}.bad{color:var(--bad)}.wide{width:100%}
+.pics{display:flex;gap:8px;overflow-x:auto;margin:12px 0}.pics img{height:220px;border-radius:12px;border:1px solid var(--line)}
 a.go{display:grid;place-items:center;min-height:52px;border-radius:14px;text-decoration:none;margin-top:12px}
 button:disabled{opacity:.35;cursor:default}
 :focus-visible{outline:3px solid var(--main);outline-offset:2px}
