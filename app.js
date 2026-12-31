@@ -1,4 +1,4 @@
-import{findAmount,readShot}from'./read.js';
+import{findAmount,parseDay,readDay,readShot}from'./read.js';
 const KEY='moneymoa-web-1',$=s=>document.querySelector(s),RD=/^\d{4}-\d\d-\d\d$/;
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),won=n=>n.toLocaleString('ko-KR')+'원';
 const p2=n=>String(n).padStart(2,'0'),ds=d=>d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate()),today=()=>ds(new Date());
@@ -13,9 +13,9 @@ function clean(o){
   if(!o||!Array.isArray(o.items)||typeof o.log!=='object')throw Error('형식');
   const items=o.items.filter(i=>/^\w{1,24}$/.test(i?.id)).map(i=>({id:i.id,app:String(i.app||'이름 없음').slice(0,30),name:String(i.name||'').slice(0,30),url:/^(https:|intent:)\/\//.test(i.url)?String(i.url).slice(0,500):'',auto:i.auto==null?null:int(i.auto),off:!!i.off})),has=new Set(items.map(i=>i.id)),log={};
   for(const[k,v]of Object.entries(o.log||{})){const[d,id]=k.split('|');if(RD.test(d)&&has.has(id)&&v)log[k]={v:int(v.v),how:/^[acm]$/.test(v.how)?v.how:'m'}}
-  return{items,log,seen:(Array.isArray(o.seen)?o.seen:[]).map(String).slice(-200)};
+  return{items,log,ok:!!o.ok,seen:(Array.isArray(o.seen)?o.seen:[]).map(String).slice(-200)};
 }
-let S={items:[],log:{},seen:[]},view='home',day=today(),month=day.slice(0,7),old=null,tt,broken=false,last=today(),dlg=null;
+let S={items:[],log:{},ok:false,seen:[]},view='home',day=today(),month=day.slice(0,7),old=null,tt,broken=false,last=today(),dlg=null;
 const load=()=>{try{const r=localStorage.getItem(KEY);if(r)S=clean(JSON.parse(r))}catch{broken=true}};
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));broken=false}catch{broken=true}};
 function change(fn,msg){load();const b=JSON.stringify(S);fn();save();old=b;draw();if(msg)toast(msg,true)}
@@ -30,13 +30,15 @@ function home(){
   const d=pd(day),t=today(),apps=[...new Set(live().map(i=>i.app))];
   return `<header><h1>머니모아</h1><div><button data-a="to" data-id="month">내역</button><button data-a="to" data-id="set">설정</button></div></header>${warn()}${install()}
   <section class="hero"><div class="sp"><button data-a="day" data-id="-1" aria-label="이전 날">이전</button><span>${d.getMonth()+1}월 ${d.getDate()}일${day===t?' 오늘':''}</span><button data-a="day" data-id="1" aria-label="다음 날" ${day>=t?'disabled':''}>다음</button></div><b>${won(sum(day))}</b><span>이번 달 ${won(sum(day.slice(0,7)))}</span></section>
-  <section><div class="sp"><div><h2>캡처로 자동 입력</h2><p class="dim">받은 금액이 나온 화면을 읽어 기록해요.</p></div><button class="soft" data-a="shot">캡처 고르기</button></div></section>
+  ${live().some(i=>i.app==='토스')&&day===today()?'<section><h2>토스 한 번에 기록</h2><p class="dim">미션을 모두 끝낸 뒤 누르세요. 토스 적립 내역이 열리면 화면을 캡처하고 돌아오면 돼요.</p><button class="main wide" style="margin-top:12px" data-a="fetch">오늘 적립 가져오기</button></section>':''}
   ${apps.map(a=>`<section><h2>${esc(a)}</h2><ul>${live().filter(i=>i.app===a).map(row).join('')}</ul></section>`).join('')}
-  <div class="act"><button class="main" data-a="addapp">앱 추가</button><button class="soft" data-a="item">미션 추가</button></div>`}
+  <div class="act"><button class="main" data-a="addapp">앱 추가</button><button class="soft" data-a="item">미션 추가</button><button data-a="shot">캡처 고르기</button></div>`}
+// 토스를 한 번에 가져오기 시작했으면 미션마다 묻지 않는다
+const late=i=>S.ok&&i.app==='토스'&&i.auto==null;
 function row(i){
   const x=S.log[day+'|'+i.id],on=day===today(),n=esc(full(i));
-  const s=x?`${won(x.v)} ${HOW[x.how]}`:i.auto!=null?`돌아오면 ${won(i.auto)} 자동 기록`:'처음 한 번만 금액을 정해요';
-  return `<li><div>${esc(i.name||i.app)}<div class="dim">${s}</div></div>${x?`<button data-a="amt" data-id="${i.id}" aria-label="${n} 금액 고치기">고치기</button>`:!i.url||!on?`<button class="soft" data-a="amt" data-id="${i.id}" aria-label="${n} 금액 입력">입력</button>`:''}${i.url&&on?`<button class="${x?'':'main'}" data-a="open" data-id="${i.id}" aria-label="${n} 열기">열기</button>`:''}</li>`}
+  const s=x?`${won(x.v)} ${HOW[x.how]}`:i.auto!=null?`돌아오면 ${won(i.auto)} 자동 기록`:late(i)?'오늘 적립 가져오기로 기록해요':'처음 한 번만 금액을 정해요';
+  return `<li><div>${esc(i.name||i.app)}<div class="dim">${s}</div></div>${x?`<button data-a="amt" data-id="${i.id}" aria-label="${n} 금액 고치기">고치기</button>`:!i.url||!on||late(i)?`<button class="soft" data-a="amt" data-id="${i.id}" aria-label="${n} 금액 입력">입력</button>`:''}${i.url&&on?`<button class="${x?'':'main'}" data-a="open" data-id="${i.id}" aria-label="${n} 열기">열기</button>`:''}</li>`}
 const warn=()=>broken?'<p class="bad" role="alert">기록을 저장하거나 읽지 못했어요. 시크릿 모드인지, 저장 공간이 남았는지 확인해 주세요.</p>':'';
 function months(){
   const[y,m]=month.split('-').map(Number),nd=new Date(y,m,0).getDate(),v=[...Array(nd)].map((_,i)=>sum(month+'-'+p2(i+1))),mx=Math.max(...v,1),est=Object.entries(S.log).reduce((s,[k,x])=>s+(k.startsWith(month)&&x.how==='a'?x.v:0),0);
@@ -47,7 +49,7 @@ function months(){
   <ul>${v.map((x,i)=>[i+1,x,month+'-'+p2(i+1)]).filter(x=>Object.keys(S.log).some(k=>k.startsWith(x[2]))).reverse().map(([d,x,k])=>`<li><div>${d}일</div><button data-a="see" data-id="${k}" aria-label="${d}일 보기">${won(x)}</button></li>`).join('')||'<li class="dim">아직 기록이 없어요.</li>'}</ul></section>
   ${by.length?`<section><h2>미션별</h2><ul>${by.map(([n,x])=>`<li><div>${esc(n)}</div>${won(x)}</li>`).join('')}</ul></section>`:''}`}
 const settings=()=>`<header><h1>설정</h1><button data-a="to" data-id="home">닫기</button></header>
-  <section><h2>금액이 자동으로 기록되는 방법</h2><p class="dim">매일 같은 금액: 열기로 다녀오면 정해 둔 금액을 기록해요. 실제로 받았는지는 확인하지 못해요.</p><p class="dim" style="margin-top:8px">매번 다른 금액: 받은 화면을 캡처하고 공유에서 머니모아를 고르세요. 화면에서 금액을 읽어 기록해요.</p><p class="dim" style="margin-top:8px">캡처와 기록은 폰 밖으로 보내지 않아요.</p></section>
+  <section><h2>금액이 자동으로 기록되는 방법</h2><p class="dim">매일 같은 금액: 열기로 다녀오면 정해 둔 금액을 기록해요. 실제로 받았는지는 확인하지 못해요.</p><p class="dim" style="margin-top:8px">토스: 오늘 적립 가져오기를 누르고 적립 내역을 한 번만 캡처하면 미션별로 기록해요.</p><p class="dim" style="margin-top:8px">다른 앱: 받은 화면을 캡처하고 공유에서 머니모아를 고르세요.</p><p class="dim" style="margin-top:8px">캡처와 기록은 폰 밖으로 보내지 않아요.</p>${self.showDirectoryPicker?'<button class="soft" style="margin-top:12px" data-a="folder">스크린샷 폴더 다시 고르기</button>':''}</section>
   <section><h2>미션</h2><ul>${live().map(i=>`<li><div>${esc(full(i))}<div class="dim">${i.auto!=null?'자동 '+won(i.auto):'자동 금액 없음'}</div></div><button data-a="item" data-id="${i.id}" aria-label="${esc(full(i))} 수정">수정</button></li>`).join('')}</ul><div class="act"><button class="soft" data-a="addapp">앱 추가</button><button class="soft" data-a="item">미션 추가</button></div></section>
   <section><h2>백업</h2><p class="dim">기록은 이 폰의 브라우저에만 있어요. 폰을 바꾸거나 인터넷 기록을 지우기 전에 저장하세요.</p><div class="act"><button class="soft" data-a="backup">백업 저장</button><button data-a="restore">불러오기</button></div></section>
   <section><div class="sp"><div><h2>자동 반영</h2><p class="dim">새 버전이 나오면 앱이 스스로 바뀌어요. 기록은 그대로 남아요.${ver?' 지금 버전 '+esc(ver.slice(0,7)):''}</p></div><button class="soft" data-a="check">새 버전 확인</button></div></section>`;
@@ -58,7 +60,19 @@ addEventListener('beforeinstallprompt',e=>{e.preventDefault();prompter=e;draw()}
 const start=()=>`<header><h1>머니모아</h1></header>${install()}<section class="hero"><b style="font-size:28px">앱테크로 모은 돈,<br>자동으로 적어 드려요</b></section>
   <form id="start"><section><h2>쓰는 앱을 골라 주세요</h2><div class="chips">${PRE.map(([n],k)=>`<label><input type="checkbox" id="p${k}" name="p" value="${k}">${n}</label>`).join('')}</div><button class="main wide">시작하기</button></section></form><div class="act"><button data-a="addapp">다른 앱 직접 추가</button><button data-a="restore">백업 불러오기</button></div>`;
 let shown='',ver=null;
-function draw(){const h=!live().length&&!Object.keys(S.log).length?start():view==='month'?months():view==='set'?settings():home();if(h===shown)return;const f=document.activeElement?.dataset,q=f?.a&&[f.a,f.id];shown=h;$('#app').innerHTML=h;if(q)[...document.querySelectorAll('#app [data-a]')].find(e=>e.dataset.a===q[0]&&e.dataset.id===q[1])?.focus({preventScroll:true})}
+// 안드로이드 크롬에서만 쓴다. 다른 브라우저면 기록을 들고 크롬으로 옮겨 준다
+const UA=navigator.userAgent,other=/iPhone|iPad/.test(UA)?'ios':/Android/.test(UA)&&(/SamsungBrowser|KAKAOTALK|NAVER|; wv\)|EdgA|OPR\/|Whale|Firefox|DuckDuckGo|Instagram|FBAN|FBAV|Line\//.test(UA)||!/Chrome\//.test(UA))?'android':null;
+const pack=()=>{const b=new TextEncoder().encode(JSON.stringify({items:S.items,log:S.log,ok:S.ok}));let t='';b.forEach(c=>t+=String.fromCharCode(c));return btoa(t).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
+const unpack=t=>clean(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0)))));
+function gate(){
+  const has=Object.keys(S.log).length,p=S.items.length?pack():'',fit=p.length<6e4,u=location.host+location.pathname+(p&&fit?'#move='+p:'');
+  return `<header><h1>머니모아</h1></header><section class="hero"><b style="font-size:28px">크롬에서 열어 주세요</b><span>${other==='ios'?'머니모아는 안드로이드 폰의 크롬에서만 쓸 수 있어요.':'캡처를 자동으로 찾는 기능이 크롬에서만 돼요.'}</span></section>${other==='ios'?'':`<section>${has?`<p>여기 적은 기록 ${has}개도 ${fit?'함께 옮겨요.':'있어요. 먼저 백업을 저장하고 크롬의 설정에서 불러오세요.'}</p>`:''}<a class="main go" id="chrome" href="intent://${esc(u)}#Intent;scheme=https;package=com.android.chrome;end">크롬으로 열기</a></section>`}${has?'<div class="act"><button data-a="backup">백업 저장</button></div>':''}`}
+// 옮겨 온 기록은 이미 있는 기록을 바꾸지 않고 빈 곳에만 넣는다
+function moved(){
+  const m=location.hash.match(/^#move=([\w-]+)$/);if(!m)return;history.replaceState(null,'','./');let o;try{o=unpack(m[1])}catch{return toast('기록을 옮기지 못했어요. 백업 파일로 옮겨 주세요')}
+  let n=0;change(()=>{const to={};for(const i of o.items){let x=S.items.find(y=>y.app===i.app&&y.name===i.name);if(!x){x={...i,id:S.items.some(y=>y.id===i.id)?uid():i.id};S.items.push(x)}to[i.id]=x.id}
+    for(const[k,x]of Object.entries(o.log)){const[d,id]=k.split('|'),q=d+'|'+to[id];if(!S.log[q]){S.log[q]=x;n++}}});toast('기록 '+n+'개를 옮겨 왔어요',true)}
+function draw(){const h=other?gate():!live().length&&!Object.keys(S.log).length?start():view==='month'?months():view==='set'?settings():home();if(h===shown)return;const f=document.activeElement?.dataset,q=f?.a&&[f.a,f.id];shown=h;$('#app').innerHTML=h;if(q)[...document.querySelectorAll('#app [data-a]')].find(e=>e.dataset.a===q[0]&&e.dataset.id===q[1])?.focus({preventScroll:true})}
 
 function sheet(h,fn){const d=$('#dlg');dlg=fn;d.innerHTML='<form id="form">'+h+'</form>';if(!d.open)d.showModal()}
 const shut=()=>{dlg=null;$('#dlg').close()};
@@ -90,9 +104,10 @@ function returned(){
   const v=visit.get();if(!v||document.hidden)return;
   const gone=Date.now()-v.at;if(!v.left||gone<5000)return;
   visit.set({...v,left:0,used:1});load();
+  if(v.day)return collect(v);
   const i=item(v.id);if(!i||i.off||gone>6*36e5||S.log[v.d+'|'+v.id])return;
   if(i.auto!=null)change(()=>{S.log[v.d+'|'+v.id]={v:item(v.id).auto,how:'a'}},full(i)+' '+won(i.auto)+' 자동으로 기록했어요');
-  else if(!$('#dlg').open)amount(v.id,true,v.d);
+  else if(!late(i)&&!$('#dlg').open)amount(v.id,true,v.d);
 }
 // 캡처나 공유받은 글을 어느 미션에 적을지: 직접 고른 미션 > 화면의 미션 이름 > 화면의 앱 이름 > 방금 열었던 미션
 function guess(text,forId){
@@ -115,15 +130,78 @@ async function takeAll(things,forId){
     const d=view==='home'?day:today();let r,key;
     try{
       if(typeof x==='string')r={text:x,...findAmount(x.split('\n').map(t=>({t})))};
-      else{key=[...new Uint8Array(await crypto.subtle.digest('SHA-256',await x.arrayBuffer()))].slice(0,8).map(b=>b.toString(16).padStart(2,'0')).join('');
+      else{key=await keyOf(x);
         if(S.seen.includes(key)){toast('이미 기록한 캡처예요');continue}
         toast('캡처에서 금액을 찾고 있어요');r=await readShot(x)}
     }catch{toast('캡처를 읽지 못했어요. 인터넷 연결을 확인하고 다시 골라 주세요');continue}
+    // 금액이 여러 개면 토스 적립 내역인지 본다
+    if(r.many&&!forId&&live().some(i=>i.app==='토스')){const q=await readDay(x).catch(()=>null),t=today();if(q&&[q.A,q.B].every(l=>Object.keys(tally(parseDay(l,t),t)).some(k=>k!=='기타 적립'))){await takeDay([q],[key],t);continue}}
     const id=guess(r.text,forId);
     $('#toast').hidden=true;
     if(r.sure!=null&&id)put(id,r.sure,key,d);else if(live().length)await ask(id,r.list,key,d);
   }
 }
+// ---------- 토스 하루치 한 번에 가져오기 ----------
+const HISTORY='intent://toss.im/_m/ZtldjQg#Intent;scheme=https;package=viva.republica.toss;S.browser_fallback_url='+encodeURIComponent('https://toss.im/_m/ZtldjQg')+';end';
+// 고른 폴더는 이 브라우저의 보관함(IndexedDB)에 기억한다
+const box=(mode,fn)=>new Promise((ok,no)=>{const o=indexedDB.open('moneymoa',1);o.onupgradeneeded=()=>o.result.createObjectStore('h');o.onerror=()=>no(o.error);o.onsuccess=()=>{const t=o.result.transaction('h',mode),r=fn(t.objectStore('h'));t.oncomplete=()=>{o.result.close();ok(r.result)};t.onerror=()=>no(t.error)}});
+const folder=()=>box('readonly',s=>s.get('shots')).catch(()=>null);
+const allowed=async(h,ask)=>{try{return(await h.queryPermission({mode:'read'}))==='granted'||ask&&(await h.requestPermission({mode:'read'}))==='granted'}catch{return false}};
+async function chooseFolder(){
+  let h;try{h=await showDirectoryPicker({id:'shots',mode:'read',startIn:'pictures'})}catch(e){if(e.name!=='AbortError')toast('이 폴더는 열 수 없어요. DCIM 안의 Screenshots를 골라 주세요');return false}
+  await box('readwrite',s=>s.put(h,'shots')).catch(()=>{});return true}
+const openToss=()=>{shut();visit.set({day:1,at:Date.now(),d:today(),left:0});if(self!==top)window.open('https://toss.im/_m/ZtldjQg','_blank');else location.href=HISTORY};
+const ready=()=>sheet('<h2>준비됐어요</h2><p>토스 적립 내역이 열리면 화면을 캡처하고 머니모아로 돌아오세요.</p><p class="dim" style="margin-top:8px">캡처: 전원과 음량 내리기 버튼을 함께 짧게 누르거나, 손날로 화면을 쓸어 넘기세요.</p><div class="act"><button type="button" class="main" data-a="toss">토스 적립 내역 열기</button><button type="button" data-a="shut">취소</button></div>',()=>{});
+async function fetchDay(){
+  if(!self.showDirectoryPicker)return S.ok?openToss():ready();
+  const h=await folder();
+  if(h){const had=await allowed(h);if(had&&S.ok)return openToss();if(had||await allowed(h,true))return ready()}
+  sheet('<h2>처음 한 번만 폴더를 골라 주세요</h2><p>캡처를 스스로 찾으려면 스크린샷 폴더를 볼 수 있어야 해요. 열리는 창에서 DCIM, Screenshots 순서로 들어가 아래쪽 버튼으로 허용하세요.</p><p class="dim" style="margin-top:8px">토스를 연 뒤에 새로 생긴 캡처만 읽고, 폰 밖으로 보내지 않아요.</p><div class="act"><button type="button" class="main" data-a="setup">폴더 고르기</button><button type="button" data-a="nofolder">폴더 없이 하기</button></div>',()=>{});
+}
+// 파일 이름의 날짜와 시각으로 먼저 거르고(갤럭시 이름: Screenshot_20270101_071723_앱.jpg), 후보만 연다
+async function newShots(h,since){
+  const at=n=>{const m=n.match(/(20\d\d)(\d\d)(\d\d)[_-]?(\d\d)(\d\d)(\d\d)/);return m?+new Date(m[1],m[2]-1,m[3],m[4],m[5],m[6]):null},hit=[],odd=[];
+  for await(const[n,f]of h.entries()){if(f.kind!=='file'||!/\.(png|jpe?g|webp)$/i.test(n)||n.startsWith('.'))continue;const t=at(n);if(t===null)odd.push(f);else if(t>=since-2000)hit.push([t,f])}
+  if(!hit.length&&odd.length<=200)for(const f of odd){const t=(await f.getFile()).lastModified;if(t>=since-2000)hit.push([t,f])}
+  const out=[];for(const[,f]of hit.sort((a,b)=>b[0]-a[0]).slice(0,5)){const x=await f.getFile();if(x.size)out.push(x)}
+  return out}
+let since=0,dayOf=null;
+const lost=(t,p)=>sheet(`<h2>${t}</h2><p>${p}</p><div class="act"><button type="button" class="main" data-a="again">새 캡처 찾기</button><button type="button" data-a="shot">직접 고르기</button><button type="button" data-a="shut">닫기</button></div>`,()=>{});
+async function collect(v,ask){
+  since=v.at;dayOf=v.d;const h=await folder();
+  if(!h)return lost('캡처했나요?','적립 내역 캡처를 골라 주세요.');
+  if(!await allowed(h,ask))return lost('스크린샷 폴더를 다시 허용해 주세요','새 캡처 찾기를 누르면 허용 창이 나와요.');
+  if(reading)return;reading=true;let files=[];
+  try{toast('새 캡처를 찾고 있어요');
+    // 캡처가 저장되는 데 조금 걸릴 수 있어 몇 번 더 본다
+    for(let n=0;n<4&&!files.length;n++){if(n)await new Promise(r=>setTimeout(r,1200));files=await newShots(h,since)}
+    if(!files.length){$('#toast').hidden=true;return lost('새 캡처를 찾지 못했어요','토스 적립 내역을 캡처했는지 확인해 주세요.')}
+    const rs=[],ks=[];for(const f of files){rs.push(await readDay(f));ks.push(await keyOf(f))}
+    await takeDay(rs,ks,v.d);
+  }catch{$('#toast').hidden=true;lost('캡처를 읽지 못했어요','인터넷 연결을 확인하고 다시 해 보세요.')}finally{reading=false}
+}
+const ALIAS={'행운복권':/[복보]권/,'버튼 누르기':/버[튼트]/,'만보기':/만보|걷기|걸음/,'함께 토스 켜기':/함께토스|토스켜/};
+// 하루치 줄을 미션별로 더한다. 아는 미션이 아니면 기타 적립으로 모은다
+function tally(rows,d){const L=live().filter(i=>i.app==='토스'),r={};for(const x of rows){if(x.d!==d)continue;const i=L.find(i=>i.name!=='기타 적립'&&(ALIAS[i.name]?ALIAS[i.name].test(x.t):i.name.length>1&&x.t.includes(i.name.replace(/\s/g,'')))),k=i?i.name:'기타 적립';(r[k]??={v:0,t:[]}).v+=x.v;if(!i)r[k].t.push(x.t)}return r}
+async function takeDay(rs,ks,d){
+  const all={},same=[];let whole=false,dated=true;
+  for(const r of rs){
+    let[a,b]=[r.A,r.B].map(l=>parseDay(l,d));
+    // 날짜가 하나도 없으면 모두 그날로 보되 반드시 확인받는다
+    if(![...a,...b].some(x=>x.d)&&(a.length||b.length)){dated=false;[a,b].forEach(l=>l.forEach(x=>x.d=d))}
+    const p=tally(a,d),q=tally(b,d),f=o=>JSON.stringify(Object.entries(o).map(([k,x])=>[k,x.v]).sort());
+    same.push(f(p)===f(q)&&a.every(x=>x.d)&&b.every(x=>x.d));if([...a].some(x=>x.d&&x.d<d))whole=true;
+    const best=Object.keys(p).length>=Object.keys(q).length?p:q;for(const[k,x]of Object.entries(best))if(!all[k]||x.v>all[k].v)all[k]=x;
+  }
+  $('#toast').hidden=true;const names=Object.keys(all);
+  if(!names.length)return lost('오늘 적립을 찾지 못했어요','오늘 날짜의 적립이 보이게 캡처했는지 확인해 주세요.');
+  const idOf=n=>S.items.find(i=>i.app==='토스'&&i.name===n&&!i.off)?.id;
+  const write=o=>change(()=>{for(const[n,v]of Object.entries(o)){if(!idOf(n))join(['토스',go('supertoss','viva.republica.toss'),[n]]);const k=d+'|'+idOf(n),x=S.log[k];S.log[k]={v:whole||!x||x.how==='a'?v:Math.max(v,x.v),how:'c'}}S.ok=true;S.seen=[...S.seen,...ks].slice(-200)},'토스 '+names.length+'개, '+won(Object.values(o).reduce((a,b)=>a+b,0))+' 기록했어요');
+  if(S.ok&&dated&&same.every(Boolean))return write(Object.fromEntries(names.map(n=>[n,all[n].v])));
+  sheet(`<h2>${+d.slice(5,7)}월 ${+d.slice(8)}일 적립이 맞나요?</h2><p class="dim">틀린 금액은 고쳐 주세요. ${S.ok?'글자가 또렷하지 않아 확인이 필요해요.':'처음에만 확인하고, 다음부터는 바로 기록해요.'}</p>${names.map((n,i)=>num('d'+i,esc(n)+(all[n].t.length?' ('+esc([...new Set(all[n].t)].join(', ').slice(0,60))+')':''),all[n].v,'required')).join('')}<div class="act"><button class="main">모두 기록</button><button type="button" data-a="shut">취소</button></div>`,
+    F=>{const o=Object.fromEntries(names.map((n,i)=>[n,int(F.get('d'+i))]));shut();write(o)});
+}
+const keyOf=async x=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',await x.arrayBuffer()))].slice(0,8).map(b=>b.toString(16).padStart(2,'0')).join('');
 async function inbox(){
   if(!new URLSearchParams(location.search).has('shared'))return;
   history.replaceState(null,'','./');view='home';day=today();draw();const c=await caches.open('moa-shared'),out=[];
@@ -137,7 +215,7 @@ const A={
   to:e=>{view=e.id;if(view==='home')day=today();draw();scrollTo(0,0)},day:e=>{const d=add(day,+e.id);if(d<=today())day=d;draw()},see:e=>{view='home';day=e.id;draw();scrollTo(0,0)},
   mon:e=>{const[y,m]=month.split('-').map(Number);month=ds(new Date(y,m-1+ +e.id,1)).slice(0,7);draw()},
   open:e=>{const i=item(e.id);visit.set({id:i.id,at:Date.now(),d:today(),left:0});if(self!==top)window.open(i.url,'_blank');else location.href=i.url},
-  amt:e=>amount(e.id),item:e=>edit(e.id),addapp:addApp,check:()=>update(true),install:async()=>{const p=prompter;prompter=null;await p?.prompt();draw()},shut,shot:()=>pickShot(null),shotfor:e=>{shut();pickShot(e.id)},
+  amt:e=>amount(e.id),item:e=>edit(e.id),addapp:addApp,check:()=>update(true),install:async()=>{const p=prompter;prompter=null;await p?.prompt();draw()},shut,shot:()=>{if(dlg)shut();pickShot(null)},fetch:fetchDay,toss:openToss,nofolder:ready,setup:async()=>{if(await chooseFolder())ready()},folder:async()=>{if(await chooseFolder())toast('폴더를 기억했어요')},again:()=>{shut();collect({at:since,d:dayOf},true)},shotfor:e=>{shut();pickShot(e.id)},
   del:e=>{shut();change(()=>delete S.log[e.id],'기록을 삭제했어요')},off:e=>{shut();change(()=>item(e.id).off=true,'미션을 삭제했어요. 지난 기록은 남아 있어요')},
   undo:()=>{if(old){S=clean(JSON.parse(old));old=null;save();draw();toast('되돌렸어요')}},
   backup:()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({format:'moneymoa-web',...S})],{type:'application/json'}));a.download='머니모아-백업-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),9000)},
@@ -165,7 +243,7 @@ async function update(asked){
   }catch{if(asked===true)toast('확인하지 못했어요. 인터넷 연결을 살펴봐 주세요')}
 }
 document.addEventListener('visibilitychange',update);setInterval(update,3e5);
-load();draw();update();
+load();draw();if(!other)moved();update();addEventListener('hashchange',()=>other||moved());
 try{if(sessionStorage.getItem('moa-new')){sessionStorage.removeItem('moa-new');toast('새 버전으로 바뀌었어요')}}catch{}
 if(self===top&&(location.protocol==='https:'||location.hostname==='localhost')){const l=document.createElement('link');l.rel='manifest';l.href='manifest.webmanifest';document.head.append(l);navigator.serviceWorker?.register('sw.js').catch(()=>{})}
-if(new URLSearchParams(location.search).has('shared'))inbox();else returned();
+if(!other){if(new URLSearchParams(location.search).has('shared'))inbox();else returned()}
