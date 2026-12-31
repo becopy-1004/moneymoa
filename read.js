@@ -23,6 +23,7 @@ export function parseDay(lines,today){
   // 1) 줄마다 날짜인지 적립인지 가린다
   const seq=[];let name='';
   for(const l of lines){
+    if(l.day!==undefined){seq.push({date:date(l.day)||'?'});name='';continue}
     const t=l.t.replace(/\s+/g,''),m=t.match(ROW),d=m?null:date(t);
     if(m){
       const label=t.slice(0,m.index).replace(/[^가-힣A-Za-z0-9]/g,''),n=/[가-힣]{2}/.test(label)?label:name,v=+m[2].replace(/[,.]/g,'');name='';
@@ -34,8 +35,8 @@ export function parseDay(lines,today){
   if(seq.some(x=>x.plus))for(let i=seq.length;i--;)if(seq[i].t&&!seq[i].plus)seq.splice(i,1);
   // 2) 거의 모든 적립 바로 아래에 날짜가 있으면 항목별 날짜, 아니면 묶음 제목으로 본다
   const rows=seq.filter(x=>x.t),first=seq.findIndex(x=>x.t),under=seq.filter((x,i)=>x.t&&seq[i+1]?.date).length;
-  const sub=rows.length&&under>=rows.length*.6&&!seq[first-1]?.date;let head=null;
-  seq.forEach((x,i)=>{if(x.date)head=x.date;else x.d=sub?seq[i+1]?.date??null:head});
+  const sub=!lines.some(l=>l.day!==undefined)&&rows.length&&under>=rows.length*.6&&!seq[first-1]?.date;let head=null;
+  seq.forEach((x,i)=>{if(x.date){if(x.date!=='?')head=x.date;else if(!(head<today))head=null}else x.d=sub?seq[i+1]?.date??null:head});
   // 작은 날짜 글씨를 하나 놓쳤어도 앞뒤 날짜가 같으면 그 날짜다
   if(sub)rows.forEach((x,i)=>{if(!x.d&&rows[i-1]?.d&&rows[i-1].d===rows[i+1]?.d)x.d=rows[i-1].d});
   return rows;
@@ -46,6 +47,38 @@ async function engine(){
   const p=new URL('ocr/',document.baseURI).href.replace(/\/$/,'');
   const w=await Tesseract.createWorker('kor',1,{workerPath:p+'/worker.min.js',corePath:p,langPath:p,cacheMethod:'none'});
   return w;
+}
+const DAY=/^\d{1,2}월\d{1,2}일$/;
+async function dayColumn(w,c){
+  // 글자가 있는 높이를 찾아 가까운 줄끼리 한 날짜로 묶는다
+  const W=Math.round(c.width*.165),g=c.getContext('2d'),p=g.getImageData(0,0,W,c.height).data,rows=[],out=[];
+  for(let y=0;y<c.height;y++){let n=0;for(let x=Math.round(W*.2);x<W;x++)if(p[(y*W+x)*4]<175)n++;if(n){const r=rows.at(-1);if(r&&y-r[1]<c.width*.035)r[1]=y;else rows.push([y,y])}}
+  await w.setParameters({tessedit_pageseg_mode:'6'});
+  for(const[a,z]of rows.slice(0,20)){
+    if(z-a<c.width*.015||z-a>c.width*.14)continue;
+    const k=2,m=Math.round(c.width*.02),e=document.createElement('canvas');e.width=W*k;e.height=(z-a+2*m)*k;const q=e.getContext('2d');q.fillStyle='#fff';q.fillRect(0,0,e.width,e.height);q.imageSmoothingQuality='high';q.drawImage(c,0,a-m,W,z-a+2*m,0,0,e.width,e.height);
+    const t=(await w.recognize(e)).data.text.replace(/\s/g,'').replace(/[윌웜]/g,'월').replace(/[읠잎익]/g,'일').replace(/[lI|](?=\d?[월일])/g,'1');
+    if(/[월일]|^\d/.test(t))out.push({y:a-m,day:t,t});
+  }
+  return out;
+}
+// 이름과 금액을 한 줄씩 잘라 따로 읽는다. 화면 전체를 한 번에 읽으면 짧은 줄을 빠뜨리기 쉽다
+async function rowsOf(w,c){
+  const W=c.width,x0=Math.round(W*.165),x9=Math.round(W*.97),p=c.getContext('2d').getImageData(0,0,W,c.height).data,ink=(x,y)=>p[(y*W+x)*4]<175,band=[],out=[],m=Math.round(W*.012);
+  for(let y=0;y<c.height;y++){let n=0;for(let x=x0;x<x9;x++)if(ink(x,y)){n=1;break}if(n){const r=band.at(-1);if(r&&y-r[1]<=W*.004)r[1]=y;else band.push([y,y])}}
+  const read=async(a,b,y,z)=>{const k=2,e=document.createElement('canvas');e.width=(b-a+4*m)*k;e.height=(z-y+2*m)*k;const q=e.getContext('2d');q.fillStyle='#fff';q.fillRect(0,0,e.width,e.height);q.imageSmoothingQuality='high';q.drawImage(c,a,y,b-a,z-y,2*m*k,m*k,(b-a)*k,(z-y)*k);return(await w.recognize(e)).data.text.replace(/\s+/g,'')};
+  await w.setParameters({tessedit_pageseg_mode:'7'});
+  for(const[a,z]of band){
+    if(z-a<W*.02||z-a>W*.08||out.length>30)continue;
+    // 오른쪽 끝에 붙은 글자 묶음이 금액이다
+    let r=x9,l,gap=0,s=-1;while(r>x0&&s<0){r--;for(let y=a;y<=z;y++)if(ink(r,y)){s=r;break}}
+    if(s<W*.85)continue;
+    for(l=s;l>x0&&gap<W*.02;l--){let n=0;for(let y=a;y<=z;y++)if(ink(l,y)){n=1;break}gap=n?0:gap+1}
+    if(l<=x0)continue;
+    const v=await read(l+gap-1,s+2,Math.max(0,a-1),z+2);if(!/\d/.test(v))continue;
+    out.push({y:a,t:await read(x0,l+2,Math.max(0,a-1),z+2)+' '+v});
+  }
+  return out;
 }
 async function lines(w,b,width,list){
   await w.setParameters({tessedit_pageseg_mode:list?'11':'6'});
@@ -61,7 +94,12 @@ async function lines(w,b,width,list){
   const L=(r.data.blocks||[]).flatMap(b=>b.paragraphs).flatMap(p=>p.lines);
   if(list){
     // 내역 화면은 왼쪽 이름과 오른쪽 금액이 떨어져 있어, 낱말을 같은 높이끼리 다시 묶는다
-    const ws=L.flatMap(l=>l.words).filter(x=>x.confidence>30).map(x=>({t:x.text,x:x.bbox.x0,y:(x.bbox.y0+x.bbox.y1)/2})).sort((a,b)=>a.y-b.y),o=[];
+    const ws=L.flatMap(l=>l.words).filter(x=>x.confidence>30).map(x=>({t:x.text,x:x.bbox.x0,x1:x.bbox.x1,y:(x.bbox.y0+x.bbox.y1)/2})).sort((a,b)=>a.y-b.y),o=[];
+    // 토스 화면은 왼쪽 칸에 날짜가 '1월'과 '1일' 두 줄로 나온다. 그 칸만 따로 읽어 한 날짜로 합친다
+    const days=await dayColumn(w,c);
+    if(days.some(x=>DAY.test(x.day))){
+      return[...await rowsOf(w,c),...days].sort((a,b)=>a.y-b.y);
+    }
     for(const x of ws){const l=o.at(-1);if(l&&x.y-l.y<c.width*.018)l.w.push(x);else o.push({y:x.y,w:[x]})}
     return o.map(l=>({t:l.w.sort((a,b)=>a.x-b.x).map(x=>x.t).join(' ')}));
   }

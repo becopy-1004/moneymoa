@@ -143,7 +143,8 @@ async function takeAll(things,forId){
   }
 }
 // ---------- 토스 하루치 한 번에 가져오기 ----------
-const HISTORY='intent://toss.im/_m/ZtldjQg#Intent;scheme=https;package=viva.republica.toss;S.browser_fallback_url='+encodeURIComponent('https://toss.im/_m/ZtldjQg')+';end';
+// 토스 공식 안내 링크(toss.im/_m/ZtldjQg)가 여는 앱 속 주소를 바로 연다. 안 되면 그 링크로 간다
+const HISTORY='intent://benefit-tab/my-point-history?referrer=cx_chatting#Intent;scheme=servicetoss;package=viva.republica.toss;S.browser_fallback_url='+encodeURIComponent('https://toss.im/_m/ZtldjQg')+';end';
 // 고른 폴더는 이 브라우저의 보관함(IndexedDB)에 기억한다
 const box=(mode,fn)=>new Promise((ok,no)=>{const o=indexedDB.open('moneymoa',1);o.onupgradeneeded=()=>o.result.createObjectStore('h');o.onerror=()=>no(o.error);o.onsuccess=()=>{const t=o.result.transaction('h',mode),r=fn(t.objectStore('h'));t.oncomplete=()=>{o.result.close();ok(r.result)};t.onerror=()=>no(t.error)}});
 const folder=()=>box('readonly',s=>s.get('shots')).catch(()=>null);
@@ -199,7 +200,7 @@ async function collect(v,ask){
     await takeDay(rs.filter(keep),ks.filter(keep),v.d,any?files.filter(keep):[]);
   }catch{$('#toast').hidden=true;lost('캡처를 읽지 못했어요','인터넷 연결을 확인하고 다시 해 보세요.')}finally{reading=false}
 }
-const ALIAS={'행운복권':/[복보]권/,'버튼 누르기':/버[튼트]/,'만보기':/만보|걷기|걸음/,'함께 토스 켜기':/함께토스|토스켜/};
+const ALIAS={'행운복권':/[복보]권/,'버튼 누르기':/버[튼트]|혜택미션/,'만보기':/만보|걷기|걸음/,'함께 토스 켜기':/함께토스|토스켜/};
 // 하루치 줄을 미션별로 더한다. 아는 미션이 아니면 기타 적립으로 모은다
 function tally(rows,d){const L=live().filter(i=>i.app==='토스'),r={};for(const x of rows){if(x.d!==d)continue;const i=L.find(i=>i.name!=='기타 적립'&&(ALIAS[i.name]?ALIAS[i.name].test(x.t):i.name.length>1&&x.t.includes(i.name.replace(/\s/g,'')))),k=i?i.name:'기타 적립';(r[k]??={v:0,t:[],n:[]}).v+=x.v;if(!i){r[k].t.push(x.t+' '+won(x.v));r[k].n.push(x.t)}}return r}
 const known=(l,d)=>{const r=parseDay(l,d);if(!r.some(x=>x.d))r.forEach(x=>x.d=d);return Object.keys(tally(r,d)).some(k=>k!=='기타 적립')};
@@ -216,7 +217,7 @@ async function takeDay(rs,ks,d,files=[]){
   $('#toast').hidden=true;const names=Object.keys(all);
   if(!names.length)return lost('오늘 적립을 찾지 못했어요','오늘 날짜의 적립이 보이게 캡처했는지 확인해 주세요.');
   const idOf=n=>S.items.find(i=>i.app==='토스'&&i.name===n&&!i.off)?.id;
-  const write=(o,checked)=>{change(()=>{if(checked&&all['기타 적립']&&!('기타 적립'in o)&&idOf('기타 적립'))delete S.log[d+'|'+idOf('기타 적립')];for(const[n,v]of Object.entries(o)){if(!idOf(n))join(['토스',go('supertoss','viva.republica.toss'),[n]]);const k=d+'|'+idOf(n),x=S.log[k];S.log[k]={v:checked||whole||!x||x.how==='a'?v:Math.max(v,x.v),how:'c'}}S.ok=true;if(all['기타 적립']&&o['기타 적립']===all['기타 적립'].v)S.misc=[...new Set([...S.misc,...all['기타 적립'].n])].slice(-100);S.seen=[...S.seen,...ks].slice(-200)},'토스 '+Object.keys(o).length+'개, '+won(Object.values(o).reduce((a,b)=>a+b,0))+' 기록했어요');if(S.del&&files.length){shots=files.map((f,i)=>({n:f.name,k:ks[i],f}));$('#toast').hidden=true;askDelete('토스 '+Object.keys(o).length+'개, '+won(Object.values(o).reduce((a,b)=>a+b,0))+' 기록했어요')}};
+  const write=(o,checked)=>{change(()=>{if((whole||checked&&all['기타 적립'])&&!('기타 적립'in o)&&idOf('기타 적립')&&(checked||S.log[d+'|'+idOf('기타 적립')]?.how==='c'))delete S.log[d+'|'+idOf('기타 적립')];for(const[n,v]of Object.entries(o)){if(!idOf(n))join(['토스',go('supertoss','viva.republica.toss'),[n]]);const k=d+'|'+idOf(n),x=S.log[k];S.log[k]={v:checked||whole||!x||x.how==='a'?v:Math.max(v,x.v),how:'c'}}S.ok=true;if(all['기타 적립']&&o['기타 적립']===all['기타 적립'].v)S.misc=[...new Set([...S.misc,...all['기타 적립'].n])].slice(-100);S.seen=[...S.seen,...ks].slice(-200)},'토스 '+Object.keys(o).length+'개, '+won(Object.values(o).reduce((a,b)=>a+b,0))+' 기록했어요');if(S.del&&files.length){shots=files.map((f,i)=>({n:f.name,k:ks[i],f}));$('#toast').hidden=true;askDelete('토스 '+Object.keys(o).length+'개, '+won(Object.values(o).reduce((a,b)=>a+b,0))+' 기록했어요')}};
   // 처음 보는 이름이나 큰 금액이 기타에 있으면 잔액을 잘못 읽었을 수 있어 확인받는다
   const etc=all['기타 적립'],sure=!etc||etc.v<1000&&etc.n.every(n=>S.misc.includes(n));
   if(S.ok&&sure&&dated&&same.every(Boolean)&&names.some(n=>n!=='기타 적립'))return write(Object.fromEntries(names.map(n=>[n,all[n].v])));
