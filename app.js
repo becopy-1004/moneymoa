@@ -28,11 +28,11 @@ const visit={get:()=>{try{return JSON.parse(localStorage.getItem(KEY+'-visit'))}
 const HOW={a:'<span class="tag">자동</span>',c:'<span class="tag">캡처</span>',m:''};
 function home(){
   const d=pd(day),t=today(),apps=[...new Set(live().map(i=>i.app))];
-  return `<header><h1>머니모아</h1><div><button data-a="to" data-id="month">내역</button><button data-a="to" data-id="set">설정</button></div></header>${warn()}
+  return `<header><h1>머니모아</h1><div><button data-a="to" data-id="month">내역</button><button data-a="to" data-id="set">설정</button></div></header>${warn()}${install()}
   <section class="hero"><div class="sp"><button data-a="day" data-id="-1" aria-label="이전 날">이전</button><span>${d.getMonth()+1}월 ${d.getDate()}일${day===t?' 오늘':''}</span><button data-a="day" data-id="1" aria-label="다음 날" ${day>=t?'disabled':''}>다음</button></div><b>${won(sum(day))}</b><span>이번 달 ${won(sum(day.slice(0,7)))}</span></section>
   <section><div class="sp"><div><h2>캡처로 자동 입력</h2><p class="dim">받은 금액이 나온 화면을 읽어 기록해요.</p></div><button class="soft" data-a="shot">캡처 고르기</button></div></section>
   ${apps.map(a=>`<section><h2>${esc(a)}</h2><ul>${live().filter(i=>i.app===a).map(row).join('')}</ul></section>`).join('')}
-  <div class="act"><button class="soft" data-a="item">미션 추가</button></div>`}
+  <div class="act"><button class="main" data-a="addapp">앱 추가</button><button class="soft" data-a="item">미션 추가</button></div>`}
 function row(i){
   const x=S.log[day+'|'+i.id],on=day===today(),n=esc(full(i));
   const s=x?`${won(x.v)} ${HOW[x.how]}`:i.auto!=null?`돌아오면 ${won(i.auto)} 자동 기록`:'처음 한 번만 금액을 정해요';
@@ -48,11 +48,16 @@ function months(){
   ${by.length?`<section><h2>미션별</h2><ul>${by.map(([n,x])=>`<li><div>${esc(n)}</div>${won(x)}</li>`).join('')}</ul></section>`:''}`}
 const settings=()=>`<header><h1>설정</h1><button data-a="to" data-id="home">닫기</button></header>
   <section><h2>금액이 자동으로 기록되는 방법</h2><p class="dim">매일 같은 금액: 열기로 다녀오면 정해 둔 금액을 기록해요. 실제로 받았는지는 확인하지 못해요.</p><p class="dim" style="margin-top:8px">매번 다른 금액: 받은 화면을 캡처하고 공유에서 머니모아를 고르세요. 화면에서 금액을 읽어 기록해요.</p><p class="dim" style="margin-top:8px">캡처와 기록은 폰 밖으로 보내지 않아요.</p></section>
-  <section><h2>미션</h2><ul>${live().map(i=>`<li><div>${esc(full(i))}<div class="dim">${i.auto!=null?'자동 '+won(i.auto):'자동 금액 없음'}</div></div><button data-a="item" data-id="${i.id}" aria-label="${esc(full(i))} 수정">수정</button></li>`).join('')}</ul><button class="soft" data-a="item">미션 추가</button></section>
-  <section><h2>백업</h2><p class="dim">기록은 이 폰의 브라우저에만 있어요. 폰을 바꾸거나 인터넷 기록을 지우기 전에 저장하세요.</p><div class="act"><button class="soft" data-a="backup">백업 저장</button><button data-a="restore">불러오기</button></div></section>`;
-const start=()=>`<header><h1>머니모아</h1></header><section class="hero"><b style="font-size:28px">앱테크로 모은 돈,<br>자동으로 적어 드려요</b></section>
-  <form id="start"><section><h2>쓰는 앱을 골라 주세요</h2><div class="chips">${PRE.map(([n],k)=>`<label><input type="checkbox" id="p${k}" name="p" value="${k}">${n}</label>`).join('')}</div><button class="main wide">시작하기</button></section></form><div class="act"><button data-a="item">다른 앱 직접 추가</button><button data-a="restore">백업 불러오기</button></div>`;
-let shown='';
+  <section><h2>미션</h2><ul>${live().map(i=>`<li><div>${esc(full(i))}<div class="dim">${i.auto!=null?'자동 '+won(i.auto):'자동 금액 없음'}</div></div><button data-a="item" data-id="${i.id}" aria-label="${esc(full(i))} 수정">수정</button></li>`).join('')}</ul><div class="act"><button class="soft" data-a="addapp">앱 추가</button><button class="soft" data-a="item">미션 추가</button></div></section>
+  <section><h2>백업</h2><p class="dim">기록은 이 폰의 브라우저에만 있어요. 폰을 바꾸거나 인터넷 기록을 지우기 전에 저장하세요.</p><div class="act"><button class="soft" data-a="backup">백업 저장</button><button data-a="restore">불러오기</button></div></section>
+  <section><div class="sp"><div><h2>자동 반영</h2><p class="dim">새 버전이 나오면 앱이 스스로 바뀌어요. 기록은 그대로 남아요.${ver?' 지금 버전 '+esc(ver.slice(0,7)):''}</p></div><button class="soft" data-a="check">새 버전 확인</button></div></section>`;
+// 브라우저가 설치를 허락할 때만 보인다
+let prompter=null;
+const install=()=>prompter?'<section><div class="sp"><div><h2>홈 화면에 추가</h2><p class="dim">돼지 아이콘으로 바로 열 수 있어요.</p></div><button class="main" data-a="install">추가</button></div></section>':'';
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();prompter=e;draw()});addEventListener('appinstalled',()=>{prompter=null;draw()});
+const start=()=>`<header><h1>머니모아</h1></header>${install()}<section class="hero"><b style="font-size:28px">앱테크로 모은 돈,<br>자동으로 적어 드려요</b></section>
+  <form id="start"><section><h2>쓰는 앱을 골라 주세요</h2><div class="chips">${PRE.map(([n],k)=>`<label><input type="checkbox" id="p${k}" name="p" value="${k}">${n}</label>`).join('')}</div><button class="main wide">시작하기</button></section></form><div class="act"><button data-a="addapp">다른 앱 직접 추가</button><button data-a="restore">백업 불러오기</button></div>`;
+let shown='',ver=null;
 function draw(){const h=!live().length&&!Object.keys(S.log).length?start():view==='month'?months():view==='set'?settings():home();if(h===shown)return;const f=document.activeElement?.dataset,q=f?.a&&[f.a,f.id];shown=h;$('#app').innerHTML=h;if(q)[...document.querySelectorAll('#app [data-a]')].find(e=>e.dataset.a===q[0]&&e.dataset.id===q[1])?.focus({preventScroll:true})}
 
 function sheet(h,fn){const d=$('#dlg');dlg=fn;d.innerHTML='<form id="form">'+h+'</form>';if(!d.open)d.showModal()}
@@ -63,6 +68,16 @@ function amount(id,back,on=day){
   const i=item(id),k=on+'|'+id,x=S.log[k];
   sheet(`<h2>${back?esc(full(i))+'에서 얼마 받았나요?':esc(full(i))}</h2>${num('v','받은 금액 (원)',x?.v??i.auto,'required')}<label class="ck"><input type="checkbox" id="always" name="always" ${i.auto!=null||!x?'checked':''}><span>다음부터 다녀오면 이 금액으로 자동 기록</span></label>${back?'<p class="dim">매번 금액이 다르면 체크를 끄고 캡처로 입력하세요.</p>':''}${END}${x?'<button type="button" class="bad" data-a="del" data-id="'+k+'">기록 삭제</button>':''}<button type="button" data-a="shotfor" data-id="${id}">캡처로 입력</button></div>`,
   F=>{const v=int(F.get('v')),al=F.has('always');shut();change(()=>{S.log[k]={v,how:'m'};const n=item(id);n.auto=al?v:null},full(i)+' '+won(v)+' 기록했어요')});
+}
+// 고른 앱의 미션을 넣는다. 전에 지운 미션이면 되살려서 지난 기록과 이어지게 한다
+function join([app,url,ms]){for(const name of ms){const o=S.items.find(i=>i.app===app&&i.name===name);if(o)o.off=false;else S.items.push({id:uid(),app,name,url,auto:null,off:false})}}
+function addApp(){
+  const rest=PRE.map((p,k)=>[p,k]).filter(([p])=>!live().some(i=>i.app===p[0]));
+  sheet(`<h2>앱 추가</h2>${rest.length?`<div class="chips">${rest.map(([p,k])=>`<label><input type="checkbox" id="q${k}" name="q" value="${k}">${p[0]}</label>`).join('')}</div>`:''}<label class="f">${rest.length?'목록에 없는 앱 이름':'앱 이름'}<input id="new-app" name="app" maxlength="30"></label><label class="f">미션 이름<input id="new-mis" name="name" maxlength="30" value="출석체크"></label><p class="dim">열기를 누르면 플레이스토어에서 그 앱을 찾아 열 수 있어요.</p><p id="err" class="bad" role="alert"></p><div class="act"><button class="main">추가</button><button type="button" data-a="shut">취소</button></div>`,
+  F=>{const p=F.getAll('q').map(n=>PRE[n]),n=String(F.get('app')||'').trim(),m=String(F.get('name')||'').trim()||'출석체크';
+    if(n)p.push([n,'https://play.google.com/store/search?c=apps&q='+encodeURIComponent(n),[m]]);
+    if(!p.length){$('#err').textContent='앱을 고르거나 이름을 적어 주세요.';return}
+    shut();change(()=>p.forEach(join),p.map(x=>x[0]).join(', ')+' 추가했어요')});
 }
 function edit(id){
   const i=item(id)||{app:'',name:'',url:'',auto:null};
@@ -122,7 +137,7 @@ const A={
   to:e=>{view=e.id;if(view==='home')day=today();draw();scrollTo(0,0)},day:e=>{const d=add(day,+e.id);if(d<=today())day=d;draw()},see:e=>{view='home';day=e.id;draw();scrollTo(0,0)},
   mon:e=>{const[y,m]=month.split('-').map(Number);month=ds(new Date(y,m-1+ +e.id,1)).slice(0,7);draw()},
   open:e=>{const i=item(e.id);visit.set({id:i.id,at:Date.now(),d:today(),left:0});if(self!==top)window.open(i.url,'_blank');else location.href=i.url},
-  amt:e=>amount(e.id),item:e=>edit(e.id),shut,shot:()=>pickShot(null),shotfor:e=>{shut();pickShot(e.id)},
+  amt:e=>amount(e.id),item:e=>edit(e.id),addapp:addApp,check:()=>update(true),install:async()=>{const p=prompter;prompter=null;await p?.prompt();draw()},shut,shot:()=>pickShot(null),shotfor:e=>{shut();pickShot(e.id)},
   del:e=>{shut();change(()=>delete S.log[e.id],'기록을 삭제했어요')},off:e=>{shut();change(()=>item(e.id).off=true,'미션을 삭제했어요. 지난 기록은 남아 있어요')},
   undo:()=>{if(old){S=clean(JSON.parse(old));old=null;save();draw();toast('되돌렸어요')}},
   backup:()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({format:'moneymoa-web',...S})],{type:'application/json'}));a.download='머니모아-백업-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),9000)},
@@ -133,18 +148,24 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)
 document.addEventListener('submit',e=>{e.preventDefault();const F=new FormData(e.target);
   if(e.target.id==='form')return dlg?.(F);
   const p=F.getAll('p').map(n=>PRE[n]);if(!p.length)return toast('앱을 하나 이상 골라 주세요');navigator.storage?.persist?.().catch(()=>{});
-  change(()=>p.forEach(([app,url,ms])=>ms.forEach(name=>S.items.push({id:uid(),app,name,url,auto:null,off:false}))))});
+  change(()=>p.forEach(join))});
 document.addEventListener('visibilitychange',()=>{const v=visit.get();if(document.hidden){if(v&&!v.left&&!v.used)visit.set({...v,left:1})}else{tidy();returned()}});
 const tidy=()=>{const t=today();if(t!==last){if(day===last)day=t;last=t}load();draw()};setInterval(()=>today()!==last&&tidy(),20000);
 addEventListener('storage',e=>{if(e.key===KEY){load();draw()}});
 // 새 버전이 올라오면 다음에 앱을 볼 때 스스로 바뀐다. 입력 중이거나 되돌리기가 떠 있으면 기다린다
-let ver=null,checked=0;
-async function update(){
-  if(document.hidden||Date.now()-checked<6e4)return;checked=Date.now();
-  try{const r=await fetch('version.txt',{cache:'no-store'});if(!r.ok)return;const v=(await r.text()).trim();if(ver===null)ver=v;else if(v!==ver){
-    const wait=()=>$('#dlg').open||!$('#toast').hidden||$('#start :checked')||reading?setTimeout(wait,3000):location.reload();wait()}}catch{}
+let checked=0;
+async function update(asked){
+  if(document.hidden||asked!==true&&Date.now()-checked<6e4)return;checked=Date.now();
+  try{
+    const r=await fetch('version.txt',{cache:'no-store'});if(!r.ok)throw 0;const v=(await r.text()).trim();
+    if(ver===null||v===ver){ver=v;draw();if(asked===true)toast('최신 버전을 쓰고 있어요');return}
+    const go=()=>{try{sessionStorage.setItem('moa-new','1')}catch{}location.reload()};
+    if(asked===true)return go();
+    const wait=()=>$('#dlg').open||!$('#toast').hidden||$('#start :checked')||reading?setTimeout(wait,3000):go();wait();
+  }catch{if(asked===true)toast('확인하지 못했어요. 인터넷 연결을 살펴봐 주세요')}
 }
-document.addEventListener('visibilitychange',update);setInterval(update,3e5);update();
-load();draw();
+document.addEventListener('visibilitychange',update);setInterval(update,3e5);
+load();draw();update();
+try{if(sessionStorage.getItem('moa-new')){sessionStorage.removeItem('moa-new');toast('새 버전으로 바뀌었어요')}}catch{}
 if(self===top&&(location.protocol==='https:'||location.hostname==='localhost')){const l=document.createElement('link');l.rel='manifest';l.href='manifest.webmanifest';document.head.append(l);navigator.serviceWorker?.register('sw.js').catch(()=>{})}
 if(new URLSearchParams(location.search).has('shared'))inbox();else returned();
