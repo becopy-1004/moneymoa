@@ -1,0 +1,32 @@
+# main에 올리면 웹 주소에 자동으로 반영한다
+name: 웹앱 자동 반영
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.go.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: 앱 파일만 모으고 버전 표시
+        run: |
+          mkdir site
+          cp -r index.html app.js read.js sw.js manifest.webmanifest icon-*.png ocr site/
+          echo "$GITHUB_SHA" > site/version.txt
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: go
+        uses: actions/deploy-pages@v4

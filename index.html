@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>머니모아</title>
+<meta name="claude:search" content="앱테크로 모은 금액을 기록하는 모바일 웹앱. 미션을 열고 돌아오면 정해 둔 금액이 자동으로 기록되고, 캡처 화면에서 받은 금액을 읽는다. 초록색 합계 카드, 미션 목록, 월별 막대그래프가 있다. 포인트 가계부, 출석체크 기록.">
+<meta name="theme-color" content="#087766">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f1f6f5,#0e1716);--card:light-dark(#fff,#182423);--ink:light-dark(#152522,#eaf3f1);--dim:light-dark(#53635f,#a5b6b2);--line:light-dark(#dce5e3,#2c3b39);--main:light-dark(#087766,#5fd0bb);--on:light-dark(#fff,#06231e);--soft:light-dark(#dceee9,#21403a);--hero:light-dark(#087766,#0b5b4f);--bad:light-dark(#b3261e,#ff9a90)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0 auto;max-width:560px;padding:12px 16px 100px;background:var(--bg);color:var(--ink);font:16px/1.5 "Samsung One UI","Noto Sans KR",system-ui,sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+h1,h2,p{margin:0}h1{font-size:24px}h2{font-size:18px}
+header,.sp{display:flex;align-items:center;justify-content:space-between;gap:8px}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;min-height:48px;border:0;background:none;border-radius:14px;padding:8px 14px;color:var(--main);flex:none}
+.main{background:var(--main);color:var(--on);font-weight:600}.soft{background:var(--soft)}.bad{color:var(--bad)}.wide{width:100%}
+button:disabled{opacity:.35;cursor:default}
+:focus-visible{outline:3px solid var(--main);outline-offset:2px}
+.dim{color:var(--dim);font-size:14px}
+section{background:var(--card);border-radius:20px;padding:16px;margin-top:12px}
+.hero{background:var(--hero);color:#fff}.hero button{color:#fff}.hero b{display:block;font-size:40px;line-height:1.2}
+ul{list-style:none;margin:0;padding:0}li{display:flex;align-items:center;gap:8px;padding:10px 0;border-top:1px solid var(--line)}li:first-child{border:0}li>div{flex:1}
+.bars{display:flex;align-items:flex-end;gap:2px;height:110px;margin-top:14px;border-bottom:1px solid var(--dim)}.bars i{flex:1;background:var(--main);border-radius:2px 2px 0 0}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.chips label{border:1.5px solid var(--line);border-radius:24px;padding:11px 16px;cursor:pointer}.chips label:has(:checked){background:var(--main);color:var(--on);border-color:var(--main)}
+.chips label:focus-within{outline:3px solid var(--main);outline-offset:2px}.chips input{position:absolute;opacity:0;width:1px;height:1px}
+dialog{border:0;border-radius:24px;background:var(--card);color:var(--ink);width:min(460px,calc(100vw - 24px));max-height:90dvh;overflow:auto;padding:20px}dialog::backdrop{background:#0009}
+.f{display:block;margin-top:14px;font-size:14px;color:var(--dim)}.f input{display:block;width:100%;min-height:50px;margin-top:4px;border:1.5px solid var(--dim);border-radius:12px;background:var(--bg);color:var(--ink);padding:8px 12px;font-size:18px}
+.ck{display:flex;gap:10px;align-items:center;min-height:48px;margin-top:8px}.ck input{width:22px;height:22px;accent-color:var(--main);flex:none}
+.act{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.tag{background:var(--soft);color:var(--main);border-radius:8px;padding:1px 7px;font-size:13px}
+#toast{position:fixed;inset:auto 16px 20px;max-width:528px;margin:auto;background:var(--ink);color:var(--bg);border-radius:16px;padding:6px 8px 6px 18px;display:flex;align-items:center;justify-content:space-between;min-height:56px}
+#toast[hidden]{display:none}#toast button{color:inherit;font-weight:600;text-decoration:underline}
+</style></head><body>
+<main id="app"></main><dialog id="dlg"></dialog><div id="toast" role="status" hidden></div>
+<input type="file" id="pick" accept="image/*" multiple hidden>
+<script type="module" src="app.js"></script>
+</body></html>
