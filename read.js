@@ -36,7 +36,7 @@ export function parseDay(lines,today){
   // 2) 거의 모든 적립 바로 아래에 날짜가 있으면 항목별 날짜, 아니면 묶음 제목으로 본다
   const rows=seq.filter(x=>x.t),first=seq.findIndex(x=>x.t),under=seq.filter((x,i)=>x.t&&seq[i+1]?.date).length;
   const sub=!lines.some(l=>l.day!==undefined)&&rows.length&&under>=rows.length*.6&&!seq[first-1]?.date;let head=null;
-  seq.forEach((x,i)=>{if(x.date){if(x.date!=='?')head=x.date;else if(!(head<today))head=null}else x.d=sub?seq[i+1]?.date??null:head});
+  seq.forEach((x,i)=>{if(x.date){if(x.date!=='?')head=x.date;else if(!(head<today))head=null}else{x.d=sub?seq[i+1]?.date??null:head;if(!sub&&!head&&seq.slice(0,i).some(y=>y.date==='?'))x.q=true}});
   // 작은 날짜 글씨를 하나 놓쳤어도 앞뒤 날짜가 같으면 그 날짜다
   if(sub)rows.forEach((x,i)=>{if(!x.d&&rows[i-1]?.d&&rows[i-1].d===rows[i+1]?.d)x.d=rows[i-1].d});
   return rows;
@@ -57,7 +57,9 @@ async function dayColumn(w,c){
   for(const[a,z]of rows.slice(0,20)){
     if(z-a<c.width*.015||z-a>c.width*.14)continue;
     const k=2,m=Math.round(c.width*.02),e=document.createElement('canvas');e.width=W*k;e.height=(z-a+2*m)*k;const q=e.getContext('2d');q.fillStyle='#fff';q.fillRect(0,0,e.width,e.height);q.imageSmoothingQuality='high';q.drawImage(c,0,a-m,W,z-a+2*m,0,0,e.width,e.height);
-    const t=(await w.recognize(e)).data.text.replace(/\s/g,'').replace(/[윌웜]/g,'월').replace(/[읠잎익]/g,'일').replace(/[lI|](?=\d?[월일])/g,'1');
+    let t=(await w.recognize(e)).data.text.replace(/\s/g,'').replace(/[윌웜]/g,'월').replace(/[읠잎익]/g,'일').replace(/[lI|](?=\d?[월일])/g,'1');
+    // 날짜 칸이라 숫자 뒤에는 '일'만 올 수 있다
+    t=t.replace(/^(\d{1,2})월(\d{1,2})\D{0,3}$/,'$1월$2일');
     if(/[월일]|^\d/.test(t))out.push({y:a-m,day:t,t});
   }
   return out;

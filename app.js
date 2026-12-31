@@ -6,7 +6,7 @@ const pd=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)},add
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const play=p=>'https://play.google.com/store/apps/details?id='+p,go=(s,p)=>`intent://#Intent;scheme=${s};package=${p};end`;
 // 앱을 바로 여는 주소를 아는 것만 바로 열고, 나머지는 플레이스토어의 열기 화면으로 보낸다
-const PRE=[['토스',go('supertoss','viva.republica.toss'),['행운복권','버튼 누르기','만보기','함께 토스 켜기']],['카카오페이',go('kakaopay','com.kakaopay.app'),['출석체크']],['카카오톡',go('kakaotalk','com.kakao.talk'),['포인트 받기']],['캐시워크',play('com.cashwalk.cashwalk'),['만보기']],['네이버',go('naversearchapp','com.nhn.android.search'),['클릭 적립']],['OK캐쉬백',play('com.skmc.okcashbag.home_google'),['출석체크']]];
+const PRE=[['토스',go('supertoss','viva.republica.toss'),['행운복권','혜택 미션','만보기','함께 토스 켜기']],['카카오페이',go('kakaopay','com.kakaopay.app'),['출석체크']],['카카오톡',go('kakaotalk','com.kakao.talk'),['포인트 받기']],['캐시워크',play('com.cashwalk.cashwalk'),['만보기']],['네이버',go('naversearchapp','com.nhn.android.search'),['클릭 적립']],['OK캐쉬백',play('com.skmc.okcashbag.home_google'),['출석체크']]];
 const int=v=>Number.isInteger(+v)&&+v>=0&&+v<=9999999?+v:0;
 // 저장된 값과 백업은 항상 여기서 형식을 확인한다. how: a 정해 둔 금액, c 캡처, m 직접 입력
 function clean(o){
@@ -16,7 +16,9 @@ function clean(o){
   return{items,log,ok:!!o.ok,del:o.del!==false,misc:(Array.isArray(o.misc)?o.misc:[]).map(x=>String(x).slice(0,40)).slice(-100),seen:(Array.isArray(o.seen)?o.seen:[]).map(String).slice(-200)};
 }
 let S={items:[],log:{},ok:false,del:true,misc:[],seen:[]},view='home',day=today(),month=day.slice(0,7),old=null,tt,broken=false,last=today(),dlg=null;
-const load=()=>{try{const r=localStorage.getItem(KEY);if(r)S=clean(JSON.parse(r))}catch{broken=true}};
+const load=()=>{try{const r=localStorage.getItem(KEY);if(r)S=clean(JSON.parse(r))}catch{broken=true}
+  // 토스 내역에는 버튼 누르기가 '혜택 미션'으로 나온다. 기록은 그대로 두고 이름만 맞춘다
+  const t=S.items.filter(i=>i.app==='토스'),b=t.find(i=>i.name==='버튼 누르기'&&!i.off);if(b&&!t.some(i=>i.name==='혜택 미션'))b.name='혜택 미션'};
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));broken=false}catch{broken=true}};
 function change(fn,msg){load();const b=JSON.stringify(S);fn();save();old=b;draw();if(msg)toast(msg,true)}
 function toast(m,u){const t=$('#toast');t.innerHTML='<span>'+esc(m)+'</span>'+(u?'<button data-a="undo">되돌리기</button>':'');t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,u?9000:5000)}
@@ -60,7 +62,8 @@ const install=()=>prompter?'<section><div class="sp"><div><h2>홈 화면에 추�
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();prompter=e;draw()});addEventListener('appinstalled',()=>{prompter=null;draw()});
 const start=()=>`<header><h1>머니모아</h1></header>${install()}<section class="hero"><b style="font-size:28px">앱테크로 모은 돈,<br>자동으로 적어 드려요</b></section>
   <form id="start"><section><h2>쓰는 앱을 골라 주세요</h2><div class="chips">${PRE.map(([n],k)=>`<label><input type="checkbox" id="p${k}" name="p" value="${k}">${n}</label>`).join('')}</div><button class="main wide">시작하기</button></section></form><div class="act"><button data-a="addapp">다른 앱 직접 추가</button><button data-a="restore">백업 불러오기</button></div>`;
-let shown='',ver=null;
+// 지금 돌고 있는 코드의 버전. 서버의 번호가 아니라 이 파일의 주소에서 읽어야 예전 코드인지 알 수 있다
+let shown='',ver=new URL(import.meta.url).searchParams.get('v');
 // 안드로이드 크롬에서만 쓴다. 다른 브라우저면 기록을 들고 크롬으로 옮겨 준다
 const UA=navigator.userAgent,other=/iPhone|iPad/.test(UA)?'ios':/Android/.test(UA)&&(/SamsungBrowser|KAKAOTALK|NAVER|; wv\)|EdgA|OPR\/|Whale|Firefox|DuckDuckGo|Instagram|FBAN|FBAV|Line\//.test(UA)||!/Chrome\//.test(UA))?'android':null;
 const pack=()=>{const b=new TextEncoder().encode(JSON.stringify({items:S.items,log:S.log,ok:S.ok}));let t='';b.forEach(c=>t+=String.fromCharCode(c));return btoa(t).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
@@ -104,8 +107,8 @@ function edit(id){
 function returned(){
   const v=visit.get();if(!v||document.hidden)return;
   const gone=Date.now()-v.at;if(!v.left||gone<5000)return;
+  if(v.day)return fresh().then(ok=>{if(!ok||visit.get()?.used)return;visit.set({...v,left:0,used:1});load();return collect(v)});
   visit.set({...v,left:0,used:1});load();
-  if(v.day)return collect(v);
   const i=item(v.id);if(!i||i.off||gone>6*36e5||S.log[v.d+'|'+v.id])return;
   if(i.auto!=null)change(()=>{S.log[v.d+'|'+v.id]={v:item(v.id).auto,how:'a'}},full(i)+' '+won(i.auto)+' 자동으로 기록했어요');
   else if(!late(i)&&!$('#dlg').open)amount(v.id,true,v.d);
@@ -114,7 +117,7 @@ function returned(){
 function guess(text,forId){
   if(item(forId))return forId;const t=text.replace(/\s/g,''),z=s=>s.replace(/\s/g,''),L=live();
   const vis=visit.get(),recent=vis&&Date.now()-vis.at<18e5&&L.find(i=>i.id===vis.id);
-  const uniq=x=>x.length===1?x[0].id:null,by=L.filter(i=>i.name.length>1&&t.includes(z(i.name)));
+  const uniq=x=>x.length===1?x[0].id:null,by=L.filter(i=>i.name.length>1&&(t.includes(z(i.name))||i.app==='토스'&&i.name==='혜택 미션'&&/버[튼트]누르기/.test(t)));
   if(recent&&by.includes(recent))return recent.id;
   const byApp=by.filter(i=>t.includes(z(i.app)));
   return uniq(byApp)||uniq(by)||(recent?recent.id:null)||uniq(L.filter(i=>t.includes(z(i.app))));
@@ -200,16 +203,18 @@ async function collect(v,ask){
     await takeDay(rs.filter(keep),ks.filter(keep),v.d,any?files.filter(keep):[]);
   }catch{$('#toast').hidden=true;lost('캡처를 읽지 못했어요','인터넷 연결을 확인하고 다시 해 보세요.')}finally{reading=false}
 }
-const ALIAS={'행운복권':/[복보]권/,'버튼 누르기':/버[튼트]|혜택미션/,'만보기':/만보|걷기|걸음/,'함께 토스 켜기':/함께토스|토스켜/};
+const ALIAS={'행운복권':/[복보]권/,'혜택 미션':/버[튼트]|혜.미.|혜택/,'만보기':/만보|걷기|걸음/,'함께 토스 켜기':/함께토스|토스켜/};
 // 하루치 줄을 미션별로 더한다. 아는 미션이 아니면 기타 적립으로 모은다
 function tally(rows,d){const L=live().filter(i=>i.app==='토스'),r={};for(const x of rows){if(x.d!==d)continue;const i=L.find(i=>i.name!=='기타 적립'&&(ALIAS[i.name]?ALIAS[i.name].test(x.t):i.name.length>1&&x.t.includes(i.name.replace(/\s/g,'')))),k=i?i.name:'기타 적립';(r[k]??={v:0,t:[],n:[]}).v+=x.v;if(!i){r[k].t.push(x.t+' '+won(x.v));r[k].n.push(x.t)}}return r}
-const known=(l,d)=>{const r=parseDay(l,d);if(!r.some(x=>x.d))r.forEach(x=>x.d=d);return Object.keys(tally(r,d)).some(k=>k!=='기타 적립')};
+const known=(l,d)=>{const r=parseDay(l,d);if(!r.some(x=>x.d===d))r.forEach(x=>{if(x.q||!r.some(y=>y.d))x.d=d});return Object.keys(tally(r,d)).some(k=>k!=='기타 적립')};
 async function takeDay(rs,ks,d,files=[]){
   const all={},same=[];let whole=false,dated=true;
   for(const r of rs){
     let[a,b]=[r.A,r.B].map(l=>parseDay(l,d));
     // 날짜가 하나도 없으면 모두 그날로 보되 반드시 확인받는다
     if(![...a,...b].some(x=>x.d)&&(a.length||b.length)){dated=false;[a,b].forEach(l=>l.forEach(x=>x.d=d))}
+    // 맨 위 날짜만 못 읽었으면 그날로 보고 확인받는다
+    for(const l of[a,b])if(!l.some(x=>x.d===d)&&l.some(x=>x.q)){dated=false;l.forEach(x=>{if(x.q)x.d=d})}
     const p=tally(a,d),q=tally(b,d),f=o=>JSON.stringify(Object.entries(o).map(([k,x])=>[k,x.v]).sort());
     same.push(f(p)===f(q)&&a.every(x=>x.d)&&b.every(x=>x.d));if([...a].some(x=>x.d&&x.d<d))whole=true;
     const best=Object.keys(p).length>=Object.keys(q).length?p:q;for(const[k,x]of Object.entries(best))if(!all[k]||x.v>all[k].v)all[k]=x;
@@ -255,6 +260,13 @@ const tidy=()=>{const t=today();if(t!==last){if(day===last)day=t;last=t}load();d
 addEventListener('storage',e=>{if(e.key===KEY){load();draw()}});
 // 새 버전이 올라오면 다음에 앱을 볼 때 스스로 바뀐다. 입력 중이거나 되돌리기가 떠 있으면 기다린다
 let checked=0;
+// 바꿔도 예전 코드가 다시 뜨면 끝없이 새로 열지 않게, 같은 버전은 10분에 한 번만 시도한다
+const tried=v=>{try{const[a,b]=(sessionStorage.getItem('moa-try')||'').split('|');if(a===v&&Date.now()-b<6e5)return true;sessionStorage.setItem('moa-try',v+'|'+Date.now())}catch{}return false};
+// 캡처를 읽기 직전에도 최신 코드인지 본다. 새로 열리면 돌아온 상태가 남아 있어 이어서 읽는다
+async function fresh(){
+  if(!ver)return true;
+  try{const r=await fetch('version.txt',{cache:'no-store',signal:AbortSignal.timeout(2500)}),v=(await r.text()).trim();if(!r.ok||v===ver||tried(v))return true;location.reload();return false}catch{return true}
+}
 async function update(asked){
   if(document.hidden||asked!==true&&Date.now()-checked<6e4)return;checked=Date.now();
   try{
@@ -262,6 +274,7 @@ async function update(asked){
     if(ver===null||v===ver){ver=v;draw();if(asked===true)toast('최신 버전을 쓰고 있어요');return}
     const go=()=>{try{sessionStorage.setItem('moa-new','1')}catch{}location.reload()};
     if(asked===true)return go();
+    if(tried(v))return;
     const wait=()=>$('#dlg').open||!$('#toast').hidden||$('#start :checked')||reading?setTimeout(wait,3000):go();wait();
   }catch{if(asked===true)toast('확인하지 못했어요. 인터넷 연결을 살펴봐 주세요')}
 }
