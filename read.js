@@ -60,7 +60,7 @@ async function dayColumn(w,c){
     let t=(await w.recognize(e)).data.text.replace(/\s/g,'').replace(/[윌웜]/g,'월').replace(/[읠잎익]/g,'일').replace(/[lI|](?=\d?[월일])/g,'1');
     // 날짜 칸이라 숫자 뒤에는 '일'만 올 수 있다
     t=t.replace(/^(\d{1,2})월(\d{1,2})\D{0,3}$/,'$1월$2일');
-    if(/[월일]|^\d/.test(t))out.push({y:a-m,day:t,t});
+    if(/[월일]|^\d/.test(t))out.push({y:a-m,day:t,t,two:z-a>c.width*.06});
   }
   return out;
 }
@@ -99,7 +99,7 @@ async function lines(w,b,width,list){
     const ws=L.flatMap(l=>l.words).filter(x=>x.confidence>30).map(x=>({t:x.text,x:x.bbox.x0,x1:x.bbox.x1,y:(x.bbox.y0+x.bbox.y1)/2})).sort((a,b)=>a.y-b.y),o=[];
     // 토스 화면은 왼쪽 칸에 날짜가 '1월'과 '1일' 두 줄로 나온다. 그 칸만 따로 읽어 한 날짜로 합친다
     const days=await dayColumn(w,c);
-    if(days.some(x=>DAY.test(x.day))){
+    if(days.some(x=>x.two&&DAY.test(x.day))){
       return[...await rowsOf(w,c),...days].sort((a,b)=>a.y-b.y);
     }
     for(const x of ws){const l=o.at(-1);if(l&&x.y-l.y<c.width*.018)l.w.push(x);else o.push({y:x.y,w:[x]})}
