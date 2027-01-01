@@ -6,7 +6,7 @@ const pd=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)},add
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const play=p=>'https://play.google.com/store/apps/details?id='+p+'&launch=true',go=(s,p)=>`intent://#Intent;scheme=${s};package=${p};end`;
 // 앱을 바로 여는 주소를 아는 것만 바로 열고, 나머지는 플레이스토어의 열기 화면으로 보낸다
-const PRE=[['토스',go('supertoss','viva.republica.toss'),['행운복권','혜택 미션','만보기','함께 토스 켜기']],['카카오페이',go('kakaopay','com.kakaopay.app'),['출석체크']],['카카오톡',go('kakaotalk','com.kakao.talk'),['포인트 받기']],['캐시워크',play('com.cashwalk.cashwalk'),['만보기']],['네이버',go('naversearchapp','com.nhn.android.search'),['클릭 적립']],['OK캐쉬백',play('com.skmc.okcashbag.home_google'),['출석체크']],['모니모',play('net.ib.android.smcard'),['출석체크']]];
+const PRE=[['토스',go('supertoss','viva.republica.toss'),['행운복권','혜택 미션','만보기','함께 토스 켜기']],['카카오페이',go('kakaopay','com.kakaopay.app'),['출석체크']],['카카오톡',go('kakaotalk','com.kakao.talk'),['포인트 받기']],['캐시워크',play('com.cashwalk.cashwalk'),['만보기']],['네이버',go('naversearchapp','com.nhn.android.search'),['클릭 적립']],['OK캐쉬백',play('com.skmc.okcashbag.home_google'),['출석체크']],['모니모','intent://adbrix#Intent;scheme=monimoapp;package=net.ib.android.smcard;end',['출석체크']]];
 const int=v=>Number.isInteger(+v)&&+v>=0&&+v<=9999999?+v:0;
 // 저장된 값과 백업은 항상 여기서 형식을 확인한다. how: a 정해 둔 금액, c 캡처, m 직접 입력
 function clean(o){
@@ -93,18 +93,32 @@ function amount(id,back,on=day){
 }
 // 고른 앱의 미션을 넣는다. 전에 지운 미션이면 되살려서 지난 기록과 이어지게 한다
 function join([app,url,ms]){for(const name of ms){const o=S.items.find(i=>i.app===app&&i.name===name);if(o)o.off=false;else S.items.push({id:uid(),app,name,url,auto:null,off:false})}}
+const find=n=>'https://play.google.com/store/search?c=apps&q='+encodeURIComponent(n);
+// 드롭다운에만 나오는 앱. 바로 여는 주소를 확인하지 못해 플레이스토어에서 찾아 연다
+const MORE=['KB Pay','신한 SOL페이','하나머니','페이북','L.POINT','삼성월렛'].map(n=>[n,find(n),['출석체크']]);
+// 앱 고르기. 직접 입력을 고를 때만 이름 칸이 나온다
+const picker=(opts,hint)=>`<label class="f">앱<select id="app-s" name="sel" required><option value="" selected disabled>${hint}</option>${opts.map(([v,n])=>`<option value="${esc(v)}">${esc(n)}</option>`).join('')}<option value="+">직접 입력</option></select></label><label class="f" id="own" hidden>앱 이름<input id="app-n" name="app" maxlength="30"></label>`;
+const picked=fn=>{const e=$('#app-s');e.addEventListener('change',()=>{const own=e.value==='+';$('#own').hidden=!own;$('#app-n').required=own;fn?.(e.value,own);if(own)$('#app-n').focus()})};
 function addApp(){
-  const rest=PRE.map((p,k)=>[p,k]).filter(([p])=>!live().some(i=>i.app===p[0]));
-  sheet(`<h2>앱 추가</h2>${rest.length?`<div class="chips">${rest.map(([p,k])=>`<label><input type="checkbox" id="q${k}" name="q" value="${k}">${p[0]}</label>`).join('')}</div>`:''}<label class="f">${rest.length?'목록에 없는 앱 이름':'앱 이름'}<input id="new-app" name="app" maxlength="30"></label><label class="f">미션 이름<input id="new-mis" name="name" maxlength="30" value="출석체크"></label><p class="dim">열기를 누르면 플레이스토어에서 그 앱을 찾아 열 수 있어요.</p><p id="err" class="bad" role="alert"></p><div class="act"><button class="main">추가</button><button type="button" data-a="shut">취소</button></div>`,
-  F=>{const p=F.getAll('q').map(n=>PRE[n]),n=String(F.get('app')||'').trim(),m=String(F.get('name')||'').trim()||'출석체크';
-    if(n)p.push([n,'https://play.google.com/store/search?c=apps&q='+encodeURIComponent(n),[m]]);
-    if(!p.length){$('#err').textContent='앱을 고르거나 이름을 적어 주세요.';return}
-    shut();change(()=>p.forEach(join),p.map(x=>x[0]).join(', ')+' 추가했어요')});
+  const all=[...PRE,...MORE],rest=all.map((p,k)=>[k,p[0]]).filter(([,n])=>!live().some(i=>i.app===n));
+  sheet(`<h2>앱 추가</h2>${picker(rest,'앱을 골라 주세요')}<label class="f">미션 (여러 개면 쉼표로 나눠요)<input id="new-mis" name="name" maxlength="80" value="출석체크"></label><div class="act"><button class="main">추가</button><button type="button" data-a="shut">취소</button></div>`,
+  F=>{const v=F.get('sel'),n=String(F.get('app')||'').trim(),p=v==='+'?all.find(p=>p[0]===n)||[n,find(n)]:all[v];if(!p?.[0])return;
+    const ms=[...new Set(String(F.get('name')||'').split(',').map(x=>x.trim().slice(0,30)).filter(Boolean))];
+    shut();change(()=>join([p[0],p[1],ms.length?ms:['출석체크']]),p[0]+' 추가했어요')});
+  picked((v,own)=>$('#new-mis').value=own?'출석체크':all[v][2].join(', '));
+}
+function addMission(){
+  const apps=[...new Map(live().map(i=>[i.app,i.url])).entries()];if(!apps.length)return addApp();
+  sheet(`<h2>미션 추가</h2>${picker(apps.map(([n])=>[n,n]),'앱을 골라 주세요')}<label class="f">미션 이름<input id="mis-n" name="name" maxlength="30" required></label>${num('auto','매일 받는 금액 (선택, 원)',null)}${END}</div>`,
+  F=>{const v=F.get('sel'),app=v==='+'?String(F.get('app')||'').trim():v,name=String(F.get('name')||'').trim();if(!app||!name)return;
+    const url=apps.find(a=>a[0]===app)?.[1]??[...PRE,...MORE].find(p=>p[0]===app)?.[1]??find(app),a=F.get('auto')===''?null:int(F.get('auto'));
+    shut();change(()=>{join([app,url,[name]]);if(a!=null)S.items.find(i=>i.app===app&&i.name===name).auto=a},app+' '+name+' 추가했어요')});
+  picked();
 }
 function edit(id){
-  const i=item(id)||{app:'',name:'',url:'',auto:null};
-  sheet(`<h2>${id?'미션 수정':'미션 추가'}</h2><label class="f">앱 이름<input id="app-n" name="app" value="${esc(i.app)}" maxlength="30" required></label><label class="f">미션 이름 (선택)<input id="mis-n" name="name" value="${esc(i.name)}" maxlength="30"></label>${num('auto','매일 받는 금액 (선택, 원)',i.auto)}<label class="f">앱 주소 (선택, https://)<input id="url" name="url" value="${esc(i.url)}" maxlength="500" pattern="(https|intent)://.+"></label><p class="dim">플레이스토어 앱 화면의 공유 링크를 넣으면 열기 버튼이 생겨요.</p>${END}${id?'<button type="button" class="bad" data-a="off" data-id="'+id+'">삭제</button>':''}</div>`,
-  F=>{const g=n=>String(F.get(n)||'').trim(),v={app:g('app'),name:g('name'),url:g('url'),auto:g('auto')===''?null:int(g('auto'))};if(!v.app)return;shut();change(()=>{if(id)Object.assign(item(id),v);else S.items.push({id:uid(),off:false,...v})},'저장했어요')});
+  const i=item(id);
+  sheet(`<h2>미션 수정</h2><label class="f">앱 이름<input id="app-n" name="app" value="${esc(i.app)}" maxlength="30" required></label><label class="f">미션 이름 (선택)<input id="mis-n" name="name" value="${esc(i.name)}" maxlength="30"></label>${num('auto','매일 받는 금액 (선택, 원)',i.auto)}<label class="f">앱 주소 (선택, https://)<input id="url" name="url" value="${esc(i.url)}" maxlength="500" pattern="(https|intent)://.+"></label><p class="dim">플레이스토어 앱 화면의 공유 링크를 넣으면 열기 버튼이 생겨요.</p>${END}<button type="button" class="bad" data-a="off" data-id="${id}">삭제</button></div>`,
+  F=>{const g=n=>String(F.get(n)||'').trim(),v={app:g('app'),name:g('name'),url:g('url'),auto:g('auto')===''?null:int(g('auto'))};if(!v.app)return;shut();change(()=>{Object.assign(item(id),v)},'저장했어요')});
 }
 
 // 다른 앱에서 돌아왔을 때: 정해 둔 금액이 있으면 바로 기록, 없으면 한 번만 묻는다
@@ -250,7 +264,7 @@ const A={
   to:e=>{view=e.id;if(view==='home')day=today();draw();scrollTo(0,0)},day:e=>{const d=add(day,+e.id);if(d<=today())day=d;draw()},see:e=>{view='home';day=e.id;draw();scrollTo(0,0)},
   mon:e=>{const[y,m]=month.split('-').map(Number);month=ds(new Date(y,m-1+ +e.id,1)).slice(0,7);draw()},
   open:e=>{const i=item(e.id);visit.set({id:i.id,at:Date.now(),d:today(),left:0});if(self!==top)window.open(i.url,'_blank');else location.href=i.url},
-  amt:e=>amount(e.id),item:e=>edit(e.id),addapp:addApp,check:()=>update(true),install:async()=>{const p=prompter;prompter=null;await p?.prompt();draw()},shut,shot:()=>{if(dlg)shut();pickShot(null)},fetch:fetchDay,toss:openToss,nofolder:ready,setup:async()=>{if(await chooseFolder())ready()},folder:async()=>{if(await chooseFolder())toast('폴더를 기억했어요')},del1:()=>{load();S.del=!S.del;save();draw()},wipe,unrecord:()=>{shots=[];shut();A.undo()},again:()=>{shut();collect({at:since,d:dayOf},true)},shotfor:e=>{shut();pickShot(e.id)},
+  amt:e=>amount(e.id),item:e=>e.id?edit(e.id):addMission(),addapp:addApp,check:()=>update(true),install:async()=>{const p=prompter;prompter=null;await p?.prompt();draw()},shut,shot:()=>{if(dlg)shut();pickShot(null)},fetch:fetchDay,toss:openToss,nofolder:ready,setup:async()=>{if(await chooseFolder())ready()},folder:async()=>{if(await chooseFolder())toast('폴더를 기억했어요')},del1:()=>{load();S.del=!S.del;save();draw()},wipe,unrecord:()=>{shots=[];shut();A.undo()},again:()=>{shut();collect({at:since,d:dayOf},true)},shotfor:e=>{shut();pickShot(e.id)},
   del:e=>{shut();change(()=>delete S.log[e.id],'기록을 삭제했어요')},off:e=>{shut();change(()=>item(e.id).off=true,'미션을 삭제했어요. 지난 기록은 남아 있어요')},
   undo:()=>{if(old){S=clean(JSON.parse(old));old=null;save();draw();toast('되돌렸어요')}},
   backup:()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({format:'moneymoa-web',...S})],{type:'application/json'}));a.download='머니모아-백업-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),9000)},
