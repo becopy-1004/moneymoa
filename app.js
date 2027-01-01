@@ -4,9 +4,11 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),won=n
 const p2=n=>String(n).padStart(2,'0'),ds=d=>d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate()),today=()=>ds(new Date());
 const pd=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)},add=(s,n)=>{const d=pd(s);d.setDate(d.getDate()+n);return ds(d)};
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-const play=p=>'https://play.google.com/store/apps/details?id='+p+'&launch=true',go=(s,p)=>`intent://#Intent;scheme=${s};package=${p};end`;
-// 앱을 바로 여는 주소를 아는 것만 바로 열고, 나머지는 플레이스토어의 열기 화면으로 보낸다
-const PRE=[['토스',go('supertoss','viva.republica.toss'),['행운복권','혜택 미션','만보기','함께 토스 켜기']],['카카오페이',go('kakaopay','com.kakaopay.app'),['출석체크']],['카카오톡',go('kakaotalk','com.kakao.talk'),['포인트 받기']],['캐시워크',play('com.cashwalk.cashwalk'),['만보기']],['네이버',go('naversearchapp','com.nhn.android.search'),['클릭 적립']],['OK캐쉬백',play('com.skmc.okcashbag.home_google'),['출석체크']],['모니모','intent://adbrix#Intent;scheme=monimoapp;package=net.ib.android.smcard;end',['출석체크']]];
+const go=(s,p,h='')=>`intent://${h}#Intent;scheme=${s};package=${p};end`;
+// 각 앱의 공식 주소로 바로 연다. 앱이 없거나 주소가 바뀌면 크롬이 플레이스토어의 그 앱 화면을 연다
+const PRE=[['토스',go('supertoss','viva.republica.toss'),['행운복권','혜택 미션','만보기','함께 토스 켜기']],['카카오페이',go('kakaopay','com.kakaopay.app'),['출석체크']],['카카오톡',go('kakaotalk','com.kakao.talk'),['포인트 받기']],['캐시워크',go('cwapp','com.cashwalk.cashwalk','onelink'),['만보기']],['네이버',go('naversearchapp','com.nhn.android.search'),['클릭 적립']],['OK캐쉬백',go('ocbt','com.skmc.okcashbag.home_google','com.skmc.okcashbag.home_google/main'),['출석체크']],['모니모',go('monimoapp','net.ib.android.smcard','adbrix'),['출석체크']]];
+// 드롭다운에만 나오는 앱. 결제사 연동 문서에 공개된 앱 주소를 쓴다
+const MORE=[['KB Pay','kb-acp','com.kbcard.cxh.appcard'],['신한 SOL페이','shinhan-sr-ansimclick','com.shcard.smartpay'],['하나머니','hanawalletmembers','kr.co.hanamembers.hmscustomer'],['페이북','ispmobile','kvp.jjy.MispAndroid320'],['L.POINT','lmslpay','com.lottemembers.android'],['삼성월렛','samsungpay','com.samsung.android.spay']].map(([n,s,p])=>[n,go(s,p),['출석체크']]);
 const int=v=>Number.isInteger(+v)&&+v>=0&&+v<=9999999?+v:0;
 // 저장된 값과 백업은 항상 여기서 형식을 확인한다. how: a 정해 둔 금액, c 캡처, m 직접 입력
 function clean(o){
@@ -20,7 +22,7 @@ const load=()=>{try{const r=localStorage.getItem(KEY);if(r)S=clean(JSON.parse(r)
   // 토스 내역에는 버튼 누르기가 '혜택 미션'으로 나온다. 기록은 그대로 두고 이름만 맞춘다
   const t=S.items.filter(i=>i.app==='토스'),b=t.find(i=>i.name==='버튼 누르기'&&!i.off);if(b&&!t.some(i=>i.name==='혜택 미션'))b.name='혜택 미션';
   // 직접 적은 이름이 아는 앱이면 검색 화면 대신 그 앱의 주소를 쓴다
-  for(const i of S.items){const k=PRE.find(p=>p[0]===i.app);if(k&&/^https:\/\/play\.google\.com\//.test(i.url))i.url=k[1]}};
+  for(const i of S.items){const k=[...PRE,...MORE].find(p=>p[0]===i.app);if(k&&/^https:\/\/play\.google\.com\//.test(i.url))i.url=k[1]}};
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));broken=false}catch{broken=true}};
 function change(fn,msg){load();const b=JSON.stringify(S);fn();save();old=b;draw();if(msg)toast(msg,true)}
 function toast(m,u){const t=$('#toast');t.innerHTML='<span>'+esc(m)+'</span>'+(u?'<button data-a="undo">되돌리기</button>':'');t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,u?9000:5000)}
@@ -94,8 +96,6 @@ function amount(id,back,on=day){
 // 고른 앱의 미션을 넣는다. 전에 지운 미션이면 되살려서 지난 기록과 이어지게 한다
 function join([app,url,ms]){for(const name of ms){const o=S.items.find(i=>i.app===app&&i.name===name);if(o)o.off=false;else S.items.push({id:uid(),app,name,url,auto:null,off:false})}}
 const find=n=>'https://play.google.com/store/search?c=apps&q='+encodeURIComponent(n);
-// 드롭다운에만 나오는 앱. 바로 여는 주소를 확인하지 못해 플레이스토어에서 찾아 연다
-const MORE=['KB Pay','신한 SOL페이','하나머니','페이북','L.POINT','삼성월렛'].map(n=>[n,find(n),['출석체크']]);
 // 앱 고르기. 직접 입력을 고를 때만 이름 칸이 나온다
 const picker=(opts,hint)=>`<label class="f">앱<select id="app-s" name="sel" required><option value="" selected disabled>${hint}</option>${opts.map(([v,n])=>`<option value="${esc(v)}">${esc(n)}</option>`).join('')}<option value="+">직접 입력</option></select></label><label class="f" id="own" hidden>앱 이름<input id="app-n" name="app" maxlength="30"></label>`;
 const picked=fn=>{const e=$('#app-s');e.addEventListener('change',()=>{const own=e.value==='+';$('#own').hidden=!own;$('#app-n').required=own;fn?.(e.value,own);if(own)$('#app-n').focus()})};
