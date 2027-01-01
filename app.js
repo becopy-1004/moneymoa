@@ -1,4 +1,4 @@
-import{findAmount,parseDay,readDay,readShot}from'./read.js';
+import{findAmount,parseDay,parseMoni,readDay,readShot}from'./read.js';
 const KEY='moneymoa-web-1',$=s=>document.querySelector(s),RD=/^\d{4}-\d\d-\d\d$/;
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),won=n=>n.toLocaleString('ko-KR')+'원';
 const p2=n=>String(n).padStart(2,'0'),ds=d=>d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate()),today=()=>ds(new Date());
@@ -37,6 +37,7 @@ function home(){
   return `<header><h1>머니모아${tag()}</h1><div><button data-a="to" data-id="month">내역</button><button data-a="to" data-id="set">설정</button></div></header>${warn()}${install()}
   <section class="hero"><div class="sp"><button data-a="day" data-id="-1" aria-label="이전 날">이전</button><span>${d.getMonth()+1}월 ${d.getDate()}일${day===t?' 오늘':''}</span><button data-a="day" data-id="1" aria-label="다음 날" ${day>=t?'disabled':''}>다음</button></div><b>${won(sum(day))}</b><span>이번 달 ${won(sum(day.slice(0,7)))}</span></section>
   ${live().some(i=>i.app==='토스')&&day===today()?'<section><h2>토스 한 번에 기록</h2><p class="dim">미션을 모두 끝낸 뒤 누르세요. 토스 적립 내역이 열리면 화면을 캡처하고 돌아오면 돼요.</p><button class="main wide" style="margin-top:12px" data-a="fetch">오늘 적립 가져오기</button></section>':''}
+  ${live().some(i=>i.app==='모니모')&&day===today()?'<section><h2>모니모 한 번에 기록</h2><p class="dim">모니머니 내역에서 이번 달이 보이게 캡처하고 돌아오세요. 오늘 받은 금액을 확인하고 기록해요.</p><button class="main wide" style="margin-top:12px" data-a="fetchmoni">모니모 적립 가져오기</button></section>':''}
   ${apps.map(a=>`<section><h2>${esc(a)}</h2><ul>${live().filter(i=>i.app===a).map(row).join('')}</ul></section>`).join('')}
   <div class="act"><button class="main" data-a="addapp">앱 추가</button><button class="soft" data-a="item">미션 추가</button><button data-a="shot">캡처 고르기</button></div>`}
 // 토스를 한 번에 가져오기 시작했으면 미션마다 묻지 않는다
@@ -158,6 +159,7 @@ async function takeAll(things,forId){
     }catch{toast('캡처를 읽지 못했어요. 인터넷 연결을 확인하고 다시 골라 주세요');continue}
     // 금액이 여러 개면 토스 적립 내역인지 본다
     if(r.many&&!forId&&live().some(i=>i.app==='토스')){const q=await readDay(x).catch(()=>null),t=today();if(q&&mine(q)){$('#toast').hidden=true;toast('머니모아 화면을 찍은 캡처예요. 토스 적립 내역을 캡처해 주세요');continue}if(q&&[q.A,q.B].every(l=>Object.keys(tally(parseDay(l,t),t)).some(k=>k!=='기타 적립'))){await takeDay([q],[key],t);continue}}
+    if(!forId&&typeof x!=='string'&&live().some(i=>i.app==='모니모')&&/모니머니/.test(r.text.replace(/\s/g,''))&&/20\d\d년\d{1,2}월/.test(r.text.replace(/\s/g,''))){const q=await readDay(x).catch(()=>null);if(q&&moni(q,today())){takeMoni([q],[key],today());continue}}
     const id=guess(r.text,forId);
     $('#toast').hidden=true;
     if(r.sure!=null&&id)put(id,r.sure,key,d);else if(live().length)await ask(id,r.list,key,d);
@@ -173,15 +175,16 @@ const allowed=async(h,ask,mode='read')=>{try{return(await h.queryPermission({mod
 async function chooseFolder(){
   let h;try{h=await showDirectoryPicker({id:'shots',mode:'read',startIn:'pictures'})}catch(e){if(e.name!=='AbortError')toast('이 폴더는 열 수 없어요. DCIM 안의 Screenshots를 골라 주세요');return false}
   await box('readwrite',s=>s.put(h,'shots')).catch(()=>{});return true}
-const openToss=()=>{shut();visit.set({day:1,at:Date.now(),d:today(),left:0});if(self!==top)window.open('https://toss.im/_m/ZtldjQg','_blank');else location.href=HISTORY};
-const ready=()=>sheet('<h2>준비됐어요</h2><p>토스 적립 내역이 열리면 화면을 캡처하고 머니모아로 돌아오세요.</p><p class="dim" style="margin-top:8px">캡처: 전원과 음량 내리기 버튼을 함께 짧게 누르거나, 손날로 화면을 쓸어 넘기세요.</p><div class="act"><button type="button" class="main" data-a="toss">토스 적립 내역 열기</button><button type="button" data-a="shut">취소</button></div>',()=>{});
-async function fetchDay(){
-  if(!self.showDirectoryPicker)return S.ok?openToss():ready();
+let from='토스';
+const openToss=()=>{shut();visit.set({day:1,from,at:Date.now(),d:today(),left:0});const m=from==='모니모';if(self!==top)window.open(m?'https://www.monimo.com/':'https://toss.im/_m/ZtldjQg','_blank');else location.href=m?PRE.find(p=>p[0]==='모니모')[1]:HISTORY};
+const SNAP='<p class="dim" style="margin-top:8px">캡처: 전원과 음량 내리기 버튼을 함께 짧게 누르거나, 손날로 화면을 쓸어 넘기세요.</p>';
+const ready=()=>sheet(from==='모니모'?`<h2>모니모를 열게요</h2><p>1. 모니모에서 <b>모니머니</b> 금액을 눌러 내역으로 들어가세요.</p><p style="margin-top:8px">2. 위쪽의 <b>${+today().slice(0,4)}년 ${+today().slice(5,7)}월</b>과 오늘 적립이 함께 보이게 캡처하세요.</p><p style="margin-top:8px">3. 머니모아로 돌아오세요.</p>${SNAP}<div class="act"><button type="button" class="main" data-a="toss">모니모 열기</button><button type="button" data-a="shut">취소</button></div>`:`<h2>준비됐어요</h2><p>토스 적립 내역이 열리면 화면을 캡처하고 머니모아로 돌아오세요.</p>${SNAP}<div class="act"><button type="button" class="main" data-a="toss">토스 적립 내역 열기</button><button type="button" data-a="shut">취소</button></div>`,()=>{});
+async function fetchDay(app='토스'){
+  from=app;const go=()=>from==='토스'&&S.ok?openToss():ready();
+  if(!self.showDirectoryPicker)return go();
   const h=await folder();
-  if(h){
-    return S.ok?openToss():ready();
-  }
-  sheet(`<h2>처음 한 번만 폴더를 골라 주세요</h2><p>캡처를 스스로 찾으려면 스크린샷 폴더를 볼 수 있어야 해요. 열리는 창에서 DCIM, Screenshots 순서로 들어가 아래쪽 버튼으로 허용하세요.</p><p style="margin-top:8px"><b>허용 창에 ${esc(location.host)} 이 나와요.</b> 머니모아 앱의 주소예요. 캡처가 GitHub에 저장된다는 뜻이 아니에요.</p><p class="dim" style="margin-top:8px">토스를 연 뒤에 새로 생긴 캡처만 읽고, 폰 밖으로 보내지 않아요.${S.del?' 기록이 끝나면 캡처를 지울지 물어봐요.':''}</p><div class="act"><button type="button" class="main" data-a="setup">폴더 고르기</button><button type="button" data-a="nofolder">폴더 없이 하기</button></div>`,()=>{});
+  if(h)return go();
+  sheet(`<h2>처음 한 번만 폴더를 골라 주세요</h2><p>캡처를 스스로 찾으려면 스크린샷 폴더를 볼 수 있어야 해요. 열리는 창에서 DCIM, Screenshots 순서로 들어가 아래쪽 버튼으로 허용하세요.</p><p style="margin-top:8px"><b>허용 창에 ${esc(location.host)} 이 나와요.</b> 머니모아 앱의 주소예요. 캡처가 GitHub에 저장된다는 뜻이 아니에요.</p><p class="dim" style="margin-top:8px">${from}를 연 뒤에 새로 생긴 캡처만 읽고, 폰 밖으로 보내지 않아요.${S.del?' 기록이 끝나면 캡처를 지울지 물어봐요.':''}</p><div class="act"><button type="button" class="main" data-a="setup">폴더 고르기</button><button type="button" data-a="nofolder">폴더 없이 하기</button></div>`,()=>{});
 }
 // 파일 이름의 날짜와 시각으로 먼저 거르고(갤럭시 이름: Screenshot_20270101_071723_앱.jpg), 후보만 연다
 async function newShots(h,since){
@@ -207,15 +210,19 @@ async function wipe(){
 let since=0,dayOf=null;
 const lost=(t,p)=>sheet(`<h2>${t}</h2><p>${p}</p><div class="act"><button type="button" class="main" data-a="again">새 캡처 찾기</button><button type="button" data-a="shot">직접 고르기</button><button type="button" data-a="shut">닫기</button></div>`,()=>{});
 async function collect(v,ask){
-  since=v.at;dayOf=v.d;const h=await folder();
+  since=v.at;dayOf=v.d;from=v.from||'토스';const h=await folder();
   if(!h)return lost('캡처했나요?','적립 내역 캡처를 골라 주세요.');
   if(!await allowed(h,ask))return lost('캡처를 읽어도 될까요?','새 캡처 찾기를 누르고 크롬이 물으면 허용을 눌러 주세요. 폰 안에서 읽겠다는 뜻이고, GitHub에 저장하지 않아요.');
   if(reading)return;reading=true;let files=[];
   try{toast('새 캡처를 찾고 있어요');
     // 캡처가 저장되는 데 조금 걸릴 수 있어 몇 번 더 본다
     for(let n=0;n<4&&!files.length;n++){if(n)await new Promise(r=>setTimeout(r,1200));files=await newShots(h,since)}
-    if(!files.length){$('#toast').hidden=true;return lost('새 캡처를 찾지 못했어요','토스 적립 내역을 캡처했는지 확인해 주세요.')}
+    if(!files.length){$('#toast').hidden=true;return lost('새 캡처를 찾지 못했어요',(from==='모니모'?'모니머니 내역을':'토스 적립 내역을')+' 캡처했는지 확인해 주세요.')}
     const rs=[],ks=[];for(const f of files){rs.push(await readDay(f));ks.push(await keyOf(f))}
+    if(from==='모니모'){
+      const g=rs.map(r=>!mine(r)&&!!moni(r,v.d)),k=(_,i)=>g[i];
+      if(!g.some(Boolean)){$('#toast').hidden=true;return lost('모니머니 내역 캡처를 찾지 못했어요','모니머니 내역에서 위쪽의 연도와 달이 보이게 캡처해 주세요.')}
+      return takeMoni(rs.filter(k),ks.filter(k),v.d,files.filter(k))}
     // 토스 미션이나 토스 내역의 날짜 칸이 보이는 캡처만 쓴다
     const good=rs.map(r=>!mine(r)&&[r.A,r.B].some(l=>known(l,v.d)||l.some(x=>x.day))),any=good.some(Boolean),keep=(_,i)=>good[i];
     if(!any){$('#toast').hidden=true;return lost('토스 내역 캡처를 찾지 못했어요',rs.some(mine)?'머니모아 화면을 찍은 캡처라서 기록하지 않았어요. 토스 적립 내역을 캡처해 주세요.':'새 캡처가 있지만 토스 적립 내역이 아니에요. 토스 적립 내역을 캡처해 주세요.')}
@@ -250,6 +257,31 @@ async function takeDay(rs,ks,d,files=[]){
   sheet(`<h2>${+d.slice(5,7)}월 ${+d.slice(8)}일 적립이 맞나요?</h2><p class="dim">틀린 금액은 고치고, 적립이 아니면 0으로 바꿔 주세요. ${!S.ok?'다음부터는 확실하면 바로 기록해요.':!sure?'기타 적립에 처음 보는 이름이나 큰 금액이 있어요.':'글자가 또렷하지 않아 확인이 필요해요.'}</p>${names.map((n,i)=>num('d'+i,esc(n)+(all[n].t.length?' ('+esc([...new Set(all[n].t)].join(', ').slice(0,120))+')':''),all[n].v,'required')).join('')}<div class="act"><button class="main">모두 기록</button><button type="button" data-a="shut">취소</button></div>`,
     F=>{const o=Object.fromEntries(names.map((n,i)=>[n,int(F.get('d'+i))]).filter(([n,v])=>v||n!=='기타 적립'));shut();write(o,true)});
 }
+// ---------- 모니모 모니머니 내역 ----------
+// 두 번 읽은 것 중 적립을 더 많이 찾은 쪽을 쓴다
+const moni=(r,d)=>{const l=[r.A,r.B].map(x=>parseMoni(x,d)).filter(Boolean),n=x=>x.rows.filter(y=>y.d===d).length||x.rows.length/100;return l.sort((a,b)=>n(b)-n(a))[0]||null};
+const ETC='모니머니 적립';
+// 줄 모양이 확실하지 않아 금액은 늘 확인받고 기록한다
+function takeMoni(rs,ks,d,files=[]){
+  const ps=rs.map(r=>moni(r,d)),now=ps.filter(p=>p.month===d.slice(0,7)),all={};$('#toast').hidden=true;
+  if(!now.length)return lost('이번 달 내역이 아니에요','모니머니 내역을 '+(+d.slice(5,7))+'월로 바꾸고 캡처해 주세요.');
+  let guessed=false;const L=live().filter(i=>i.app==='모니모');
+  for(const p of now){const o={};if(!p.dated&&p.rows.length)guessed=true;
+    for(const x of p.rows){if(p.dated?x.d!==d:false)continue;const i=L.find(i=>i.name.length>1&&i.name!==ETC&&x.t.includes(i.name.replace(/\s/g,''))),k=i?i.name:ETC;(o[k]??={v:0,t:[]}).v+=x.v;if(!i)o[k].t.push(x.t+' '+won(x.v))}
+    // 겹쳐 찍은 캡처는 더하지 않고 큰 쪽을 쓴다
+    for(const[k,x]of Object.entries(o))if(!all[k]||x.v>all[k].v)all[k]=x}
+  const names=Object.keys(all);
+  if(!names.length)return now.every(p=>p.empty)?lost('아직 모니머니 적립이 없어요','이번 달 내역이 비어 있어서 기록하지 않았어요. 적립된 뒤에 다시 가져와 주세요.'):lost('오늘 적립을 찾지 못했어요','오늘 날짜의 적립이 보이게 캡처했는지 확인해 주세요. 직접 입력도 할 수 있어요.');
+  sheet(`<h2>${+d.slice(5,7)}월 ${+d.slice(8)}일 모니모 적립이 맞나요?</h2><p class="dim">${guessed?'날짜를 읽지 못했어요. 오늘 받은 금액만 남겨 주세요. ':''}틀린 금액은 고치고, 적립이 아니면 0으로 바꿔 주세요.</p>${names.map((n,i)=>num('d'+i,esc(n)+(all[n].t.length?' ('+esc(all[n].t.join(', ').slice(0,120))+')':''),all[n].v,'required')).join('')}<div class="act"><button class="main">모두 기록</button><button type="button" data-a="shut">취소</button></div>`,
+    F=>{const o=names.map((n,i)=>[n,int(F.get('d'+i))]).filter(x=>x[1]);shut();if(!o.length)return toast('기록할 금액이 없어요');
+      const msg='모니모 '+o.length+'개, '+won(o.reduce((a,x)=>a+x[1],0))+' 기록했어요',idOf=n=>S.items.find(i=>i.app==='모니모'&&i.name===n&&!i.off)?.id;
+      change(()=>{
+        // 정해 둔 금액으로 자동 기록된 것은 실제 내역으로 바꾼다
+        for(const i of live())if(i.app==='모니모'&&S.log[d+'|'+i.id]?.how==='a')delete S.log[d+'|'+i.id];
+        for(const[n,v]of o){if(!idOf(n))join(['모니모',PRE.find(p=>p[0]==='모니모')[1],[n]]);S.log[d+'|'+idOf(n)]={v,how:'c'}}
+        S.seen=[...S.seen,...ks].slice(-200)},msg);
+      if(S.del&&files.length){shots=files.map((f,i)=>({n:f.name,k:ks[i],f}));$('#toast').hidden=true;askDelete(msg)}});
+}
 const keyOf=async x=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',await x.arrayBuffer()))].slice(0,8).map(b=>b.toString(16).padStart(2,'0')).join('');
 async function inbox(){
   if(!new URLSearchParams(location.search).has('shared'))return;
@@ -264,7 +296,7 @@ const A={
   to:e=>{view=e.id;if(view==='home')day=today();draw();scrollTo(0,0)},day:e=>{const d=add(day,+e.id);if(d<=today())day=d;draw()},see:e=>{view='home';day=e.id;draw();scrollTo(0,0)},
   mon:e=>{const[y,m]=month.split('-').map(Number);month=ds(new Date(y,m-1+ +e.id,1)).slice(0,7);draw()},
   open:e=>{const i=item(e.id);visit.set({id:i.id,at:Date.now(),d:today(),left:0});if(self!==top)window.open(i.url,'_blank');else location.href=i.url},
-  amt:e=>amount(e.id),item:e=>e.id?edit(e.id):addMission(),addapp:addApp,check:()=>update(true),install:async()=>{const p=prompter;prompter=null;await p?.prompt();draw()},shut,shot:()=>{if(dlg)shut();pickShot(null)},fetch:fetchDay,toss:openToss,nofolder:ready,setup:async()=>{if(await chooseFolder())ready()},folder:async()=>{if(await chooseFolder())toast('폴더를 기억했어요')},del1:()=>{load();S.del=!S.del;save();draw()},wipe,unrecord:()=>{shots=[];shut();A.undo()},again:()=>{shut();collect({at:since,d:dayOf},true)},shotfor:e=>{shut();pickShot(e.id)},
+  amt:e=>amount(e.id),item:e=>e.id?edit(e.id):addMission(),addapp:addApp,check:()=>update(true),install:async()=>{const p=prompter;prompter=null;await p?.prompt();draw()},shut,shot:()=>{if(dlg)shut();pickShot(null)},fetch:()=>fetchDay(),fetchmoni:()=>fetchDay('모니모'),toss:openToss,nofolder:ready,setup:async()=>{if(await chooseFolder())ready()},folder:async()=>{if(await chooseFolder())toast('폴더를 기억했어요')},del1:()=>{load();S.del=!S.del;save();draw()},wipe,unrecord:()=>{shots=[];shut();A.undo()},again:()=>{shut();collect({at:since,d:dayOf,from},true)},shotfor:e=>{shut();pickShot(e.id)},
   del:e=>{shut();change(()=>delete S.log[e.id],'기록을 삭제했어요')},off:e=>{shut();change(()=>item(e.id).off=true,'미션을 삭제했어요. 지난 기록은 남아 있어요')},
   undo:()=>{if(old){S=clean(JSON.parse(old));old=null;save();draw();toast('되돌렸어요')}},
   backup:()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({format:'moneymoa-web',...S})],{type:'application/json'}));a.download='머니모아-백업-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),9000)},

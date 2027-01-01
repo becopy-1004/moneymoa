@@ -41,6 +41,21 @@ export function parseDay(lines,today){
   if(sub)rows.forEach((x,i)=>{if(!x.d&&rows[i-1]?.d&&rows[i-1].d===rows[i+1]?.d)x.d=rows[i-1].d});
   return rows;
 }
+// 모니모의 모니머니 내역 화면. '2027년 1월' 아래만 읽어서 위쪽 잔액은 섞이지 않는다
+// → null: 그 화면이 아님, {month, empty, rows, dated}
+export function parseMoni(lines,today){
+  const L=lines.map(l=>l.t.replace(/\s+/g,'')),h=L.findIndex(t=>/20\d\d년\d{1,2}월(?!\d)/.test(t));
+  if(h<0||!/모니머니/.test(L.join(''))||/모은모니머니|머니모으기/.test(L.join('')))return null;
+  const[,y,m]=L[h].match(/(20\d\d)년(\d{1,2})월/),month=y+'-'+m.padStart(2,'0'),out=[],rest=L.slice(h+1);
+  for(const t of rest){
+    // '1일'처럼 날만 있는 날짜는 위에 적힌 달로 채우고, 날짜와 적립이 한 줄이면 나눈다
+    const d=t.match(/^(?:(?:20\d\d[년.\-/])?\d{1,2}월\d{1,2}일|(?:20\d\d[.\-/])?\d{1,2}[.\-/]\d{1,2}(?![\d,원])|\d{1,2}일(?![가-힣]{2}))[.]?(?:\(?[월화수목금토일](?:요일)?\)?(?![가-힣]))?/);
+    if(d){const x=d[0];out.push({t:/^\d{1,2}일/.test(x)?y+'년'+m+'월'+x:x});const r=t.slice(x.length).replace(/^\d{1,2}:\d\d/,'');if(/[가-힣]{2}.*\d(원|윈)$/.test(r))out.push({t:r})}
+    else out.push({t});
+  }
+  const rows=parseDay(out,today).filter(x=>!/충전|이체|환불|취소|환급|계좌|예정/.test(x.t));
+  return{month,empty:rest.some(t=>/내역이없/.test(t)),rows,dated:rows.some(x=>x.d)};
+}
 let worker;
 async function engine(){
   if(!self.Tesseract)await new Promise((ok,no)=>{const s=document.createElement('script');s.src='ocr/tesseract.min.js';s.onload=ok;s.onerror=()=>no(Error('load'));document.head.append(s)});
