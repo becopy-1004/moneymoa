@@ -4,9 +4,9 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),won=n
 const p2=n=>String(n).padStart(2,'0'),ds=d=>d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate()),today=()=>ds(new Date());
 const pd=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)},add=(s,n)=>{const d=pd(s);d.setDate(d.getDate()+n);return ds(d)};
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-const play=p=>'https://play.google.com/store/apps/details?id='+p,go=(s,p)=>`intent://#Intent;scheme=${s};package=${p};end`;
+const play=p=>'https://play.google.com/store/apps/details?id='+p+'&launch=true',go=(s,p)=>`intent://#Intent;scheme=${s};package=${p};end`;
 // 앱을 바로 여는 주소를 아는 것만 바로 열고, 나머지는 플레이스토어의 열기 화면으로 보낸다
-const PRE=[['토스',go('supertoss','viva.republica.toss'),['행운복권','혜택 미션','만보기','함께 토스 켜기']],['카카오페이',go('kakaopay','com.kakaopay.app'),['출석체크']],['카카오톡',go('kakaotalk','com.kakao.talk'),['포인트 받기']],['캐시워크',play('com.cashwalk.cashwalk'),['만보기']],['네이버',go('naversearchapp','com.nhn.android.search'),['클릭 적립']],['OK캐쉬백',play('com.skmc.okcashbag.home_google'),['출석체크']]];
+const PRE=[['토스',go('supertoss','viva.republica.toss'),['행운복권','혜택 미션','만보기','함께 토스 켜기']],['카카오페이',go('kakaopay','com.kakaopay.app'),['출석체크']],['카카오톡',go('kakaotalk','com.kakao.talk'),['포인트 받기']],['캐시워크',play('com.cashwalk.cashwalk'),['만보기']],['네이버',go('naversearchapp','com.nhn.android.search'),['클릭 적립']],['OK캐쉬백',play('com.skmc.okcashbag.home_google'),['출석체크']],['모니모',play('net.ib.android.smcard'),['출석체크']]];
 const int=v=>Number.isInteger(+v)&&+v>=0&&+v<=9999999?+v:0;
 // 저장된 값과 백업은 항상 여기서 형식을 확인한다. how: a 정해 둔 금액, c 캡처, m 직접 입력
 function clean(o){
@@ -18,7 +18,9 @@ function clean(o){
 let S={items:[],log:{},ok:false,del:true,misc:[],seen:[]},view='home',day=today(),month=day.slice(0,7),old=null,tt,broken=false,last=today(),dlg=null;
 const load=()=>{try{const r=localStorage.getItem(KEY);if(r)S=clean(JSON.parse(r))}catch{broken=true}
   // 토스 내역에는 버튼 누르기가 '혜택 미션'으로 나온다. 기록은 그대로 두고 이름만 맞춘다
-  const t=S.items.filter(i=>i.app==='토스'),b=t.find(i=>i.name==='버튼 누르기'&&!i.off);if(b&&!t.some(i=>i.name==='혜택 미션'))b.name='혜택 미션'};
+  const t=S.items.filter(i=>i.app==='토스'),b=t.find(i=>i.name==='버튼 누르기'&&!i.off);if(b&&!t.some(i=>i.name==='혜택 미션'))b.name='혜택 미션';
+  // 직접 적은 이름이 아는 앱이면 검색 화면 대신 그 앱의 주소를 쓴다
+  for(const i of S.items){const k=PRE.find(p=>p[0]===i.app);if(k&&/^https:\/\/play\.google\.com\//.test(i.url))i.url=k[1]}};
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));broken=false}catch{broken=true}};
 function change(fn,msg){load();const b=JSON.stringify(S);fn();save();old=b;draw();if(msg)toast(msg,true)}
 function toast(m,u){const t=$('#toast');t.innerHTML='<span>'+esc(m)+'</span>'+(u?'<button data-a="undo">되돌리기</button>':'');t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,u?9000:5000)}
@@ -141,7 +143,7 @@ async function takeAll(things,forId){
         toast('캡처에서 금액을 찾고 있어요');r=await readShot(x)}
     }catch{toast('캡처를 읽지 못했어요. 인터넷 연결을 확인하고 다시 골라 주세요');continue}
     // 금액이 여러 개면 토스 적립 내역인지 본다
-    if(r.many&&!forId&&live().some(i=>i.app==='토스')){const q=await readDay(x).catch(()=>null),t=today();if(q&&[q.A,q.B].every(l=>Object.keys(tally(parseDay(l,t),t)).some(k=>k!=='기타 적립'))){await takeDay([q],[key],t);continue}}
+    if(r.many&&!forId&&live().some(i=>i.app==='토스')){const q=await readDay(x).catch(()=>null),t=today();if(q&&mine(q)){$('#toast').hidden=true;toast('머니모아 화면을 찍은 캡처예요. 토스 적립 내역을 캡처해 주세요');continue}if(q&&[q.A,q.B].every(l=>Object.keys(tally(parseDay(l,t),t)).some(k=>k!=='기타 적립'))){await takeDay([q],[key],t);continue}}
     const id=guess(r.text,forId);
     $('#toast').hidden=true;
     if(r.sure!=null&&id)put(id,r.sure,key,d);else if(live().length)await ask(id,r.list,key,d);
@@ -170,7 +172,7 @@ async function fetchDay(){
 // 파일 이름의 날짜와 시각으로 먼저 거르고(갤럭시 이름: Screenshot_20270101_071723_앱.jpg), 후보만 연다
 async function newShots(h,since){
   const at=n=>{const m=n.match(/(20\d\d)(\d\d)(\d\d)[_-]?(\d\d)(\d\d)(\d\d)/);return m?+new Date(m[1],m[2]-1,m[3],m[4],m[5],m[6]):null},hit=[],odd=[];
-  for await(const[n,f]of h.entries()){if(f.kind!=='file'||!/\.(png|jpe?g|webp)$/i.test(n)||n.startsWith('.'))continue;const t=at(n);if(t===null)odd.push(f);else if(t>=since-2000)hit.push([t,f])}
+  for await(const[n,f]of h.entries()){if(f.kind!=='file'||!/\.(png|jpe?g|webp)$/i.test(n)||n.startsWith('.')||/머니모아/.test(n.normalize('NFC')))continue;const t=at(n);if(t===null)odd.push(f);else if(t>=since-2000)hit.push([t,f])}
   if(!hit.length&&odd.length<=200)for(const f of odd){const t=(await f.getFile()).lastModified;if(t>=since-2000)hit.push([t,f])}
   const out=[];for(const[,f]of hit.sort((a,b)=>b[0]-a[0]).slice(0,5)){const x=await f.getFile();if(x.size)out.push(x)}
   return out}
@@ -200,14 +202,17 @@ async function collect(v,ask){
     for(let n=0;n<4&&!files.length;n++){if(n)await new Promise(r=>setTimeout(r,1200));files=await newShots(h,since)}
     if(!files.length){$('#toast').hidden=true;return lost('새 캡처를 찾지 못했어요','토스 적립 내역을 캡처했는지 확인해 주세요.')}
     const rs=[],ks=[];for(const f of files){rs.push(await readDay(f));ks.push(await keyOf(f))}
-    // 토스 미션이 보이는 캡처가 있으면 그것만 쓴다
-    const good=rs.map(r=>[r.A,r.B].some(l=>known(l,v.d))),any=good.some(Boolean),keep=(_,i)=>!any||good[i];
-    await takeDay(rs.filter(keep),ks.filter(keep),v.d,any?files.filter(keep):[]);
+    // 토스 미션이나 토스 내역의 날짜 칸이 보이는 캡처만 쓴다
+    const good=rs.map(r=>!mine(r)&&[r.A,r.B].some(l=>known(l,v.d)||l.some(x=>x.day))),any=good.some(Boolean),keep=(_,i)=>good[i];
+    if(!any){$('#toast').hidden=true;return lost('토스 내역 캡처를 찾지 못했어요',rs.some(mine)?'머니모아 화면을 찍은 캡처라서 기록하지 않았어요. 토스 적립 내역을 캡처해 주세요.':'새 캡처가 있지만 토스 적립 내역이 아니에요. 토스 적립 내역을 캡처해 주세요.')}
+    await takeDay(rs.filter(keep),ks.filter(keep),v.d,files.filter(keep));
   }catch{$('#toast').hidden=true;lost('캡처를 읽지 못했어요','인터넷 연결을 확인하고 다시 해 보세요.')}finally{reading=false}
 }
 const ALIAS={'행운복권':/[복보]권/,'혜택 미션':/버[튼트]|혜.미.|혜택/,'만보기':/만보|걷기|걸음/,'함께 토스 켜기':/함께토스|토스켜/};
 // 하루치 줄을 미션별로 더한다. 아는 미션이 아니면 기타 적립으로 모은다
 function tally(rows,d){const L=live().filter(i=>i.app==='토스'),r={};for(const x of rows){if(x.d!==d)continue;const i=L.find(i=>i.name!=='기타 적립'&&(ALIAS[i.name]?ALIAS[i.name].test(x.t):i.name.length>1&&x.t.includes(i.name.replace(/\s/g,'')))),k=i?i.name:'기타 적립';(r[k]??={v:0,t:[],n:[]}).v+=x.v;if(!i){r[k].t.push(x.t+' '+won(x.v));r[k].n.push(x.t)}}return r}
+// 머니모아 화면을 찍은 캡처에도 미션 이름과 금액이 있다. 적립 내역으로 잘못 읽지 않게 골라낸다
+const mine=r=>[r.A,r.B].some(l=>/머니모아|고치기|가져오기로기록|캡처를읽어도|한번에기록|금액으로자동|적립이맞나요|폰에서지울/.test(l.map(x=>x.t).join('').replace(/\s/g,'')));
 const known=(l,d)=>{const r=parseDay(l,d);if(!r.some(x=>x.d===d))r.forEach(x=>{if(x.q||!r.some(y=>y.d))x.d=d});return Object.keys(tally(r,d)).some(k=>k!=='기타 적립')};
 async function takeDay(rs,ks,d,files=[]){
   const all={},same=[];let whole=false,dated=true;
